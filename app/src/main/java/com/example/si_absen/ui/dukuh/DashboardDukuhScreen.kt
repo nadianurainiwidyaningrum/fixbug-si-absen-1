@@ -1,19 +1,9 @@
+
 package com.example.si_absen.ui.dukuh
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -22,486 +12,592 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.EventNote
-import androidx.compose.material.icons.filled.Assessment
-import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.EventNote
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Timelapse
-import androidx.compose.material.icons.filled.Today
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.example.si_absen.data.SessionManager
+import com.example.si_absen.ui.data.ApiService
+import com.example.si_absen.ui.data.AttendanceQueueDbHelper
+import com.example.si_absen.ui.data.AttendanceSyncWorker
+import com.example.si_absen.ui.data.DashboardDukuhResponse
 import com.example.si_absen.ui.navigation.Screen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-data class DukuhMenuItem(
-    val title: String,
-    val description: String,
-    val icon: ImageVector,
+private data class MenuDukuh(
+    val judul: String,
+    val deskripsi: String,
+    val ikon: ImageVector,
     val route: String
 )
 
 @Composable
-fun DashboardDukuhScreen(
-    navController: NavController
-) {
+fun DashboardDukuhScreen(navController: NavController) {
 
-    val menuItems = listOf(
-        DukuhMenuItem(
-            title = "Presensi",
-            description = "Kelola absen masuk dan pulang",
-            icon = Icons.Default.Badge,
-            route = Screen.AbsenMasukDukuh.route
+    val context = LocalContext.current
+
+    var dashboard by remember {
+        mutableStateOf<DashboardDukuhResponse?>(null)
+    }
+
+    var loading by remember {
+        mutableStateOf(true)
+    }
+
+    var error by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    var jumlahNotifikasi by remember {
+        mutableIntStateOf(0)
+    }
+
+    var jumlahPending by remember {
+        mutableIntStateOf(0)
+    }
+
+    var jumlahErrorOffline by remember {
+        mutableIntStateOf(0)
+    }
+
+    var reload by remember {
+        mutableIntStateOf(0)
+    }
+
+    // Memuat jumlah antrean lokal berdasarkan akun Dukuh.
+    suspend fun muatAntreanOffline() {
+        val userId = SessionManager.getUserId(context)
+
+        if (userId.isBlank()) {
+            jumlahPending = 0
+            jumlahErrorOffline = 0
+            return
+        }
+
+        val hasil = withContext(Dispatchers.IO) {
+            AttendanceQueueDbHelper(context).use { db ->
+                Pair(
+                    db.hitungPending(userId),
+                    db.hitungError(userId)
+                )
+            }
+        }
+
+        jumlahPending = hasil.first
+        jumlahErrorOffline = hasil.second
+    }
+
+    LaunchedEffect(reload) {
+        loading = true
+        error = null
+
+        // Antrean lokal tetap bisa dibaca tanpa internet.
+        try {
+            muatAntreanOffline()
+        } catch (_: Exception) {
+            jumlahPending = 0
+            jumlahErrorOffline = 0
+        }
+
+        try {
+            dashboard = ApiService.getDashboardDukuh(context)
+        } catch (e: Exception) {
+            error = e.message ?: "Gagal memuat dashboard."
+        } finally {
+            loading = false
+        }
+
+        try {
+            jumlahNotifikasi = ApiService.getNotifikasi(context)
+                .count { !it.sudahDibaca }
+        } catch (_: Exception) {
+            jumlahNotifikasi = 0
+        }
+    }
+
+    val menu = listOf(
+        MenuDukuh(
+            "Absen Masuk",
+            "Presensi masuk harian",
+            Icons.Default.Badge,
+            Screen.AbsenMasukDukuh.route
         ),
-        DukuhMenuItem(
-            title = "Kegiatan Dusun",
-            description = "Laporkan kegiatan wilayah",
-            icon = Icons.Default.CalendarMonth,
-            route = Screen.KegiatanDusun.route
+        MenuDukuh(
+            "Absen Pulang",
+            "Presensi pulang harian",
+            Icons.Default.Schedule,
+            Screen.AbsenPulangDukuh.route
         ),
-        DukuhMenuItem(
-            title = "Riwayat Kegiatan",
-            description = "Lihat kegiatan yang dilaporkan",
-            icon = Icons.AutoMirrored.Filled.EventNote,
-            route = Screen.RiwayatKegiatanDusun.route
+        MenuDukuh(
+            "Absen Kegiatan",
+            "Presensi kegiatan dengan foto dan GPS",
+            Icons.AutoMirrored.Filled.EventNote,
+            Screen.AbsenKegiatanDukuh.route
         ),
-        DukuhMenuItem(
-            title = "Rekap Absensi",
-            description = "Lihat riwayat kehadiran",
-            icon = Icons.Default.Assessment,
-            route = Screen.RekapDusun.route
+        MenuDukuh(
+            "Kegiatan Dusun",
+            "Kelola kegiatan dusun",
+            Icons.Default.CalendarMonth,
+            Screen.KegiatanDusun.route
+        ),
+        MenuDukuh(
+            "Riwayat Kegiatan",
+            "Lihat laporan kegiatan",
+            Icons.Default.Today,
+            Screen.RiwayatKegiatanDusun.route
+        ),
+        MenuDukuh(
+            "Rekap Absensi",
+            "Riwayat kehadiran",
+            Icons.Default.Assessment,
+            Screen.RekapDusun.route
         )
     )
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            DukuhBottomNavigation(
-                navController = navController
-            )
+            BottomNavDukuh(navController)
         }
-    ) { paddingValues ->
+    ) { padding ->
 
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
-            contentPadding = PaddingValues(
-                bottom = 20.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-
-            // HEADER
-
-            item {
-                DukuhHeader(
-                    onProfileClick = {
-                        navController.navigate(
-                            Screen.ProfilDukuh.route
-                        )
-                    }
-                )
-            }
-
-            // STATUS
-
-            item {
-                DukuhAttendanceCard(
-                    onClick = {
-                        navController.navigate(
-                            Screen.AbsenMasukDukuh.route
-                        )
-                    }
-                )
-            }
-
-            // QUICK ACTION
-
-            item {
-                Column(
-                    modifier = Modifier.padding(
-                        horizontal = 16.dp
-                    )
+        when {
+            loading && dashboard == null -> {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                    contentAlignment = Alignment.Center
                 ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        CircularProgressIndicator()
+                        Spacer(Modifier.height(12.dp))
+                        Text("Memuat dashboard Dukuh...")
+                    }
+                }
+            }
+
+            dashboard == null -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    if (jumlahPending > 0 || jumlahErrorOffline > 0) {
+                        OfflineDukuhCard(
+                            jumlahPending = jumlahPending,
+                            jumlahError = jumlahErrorOffline,
+                            onSinkronkan = {
+                                AttendanceSyncWorker.jadwalkan(context)
+                            }
+                        )
+
+                        Spacer(Modifier.height(20.dp))
+                    }
+
+                    Icon(
+                        Icons.Default.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(42.dp)
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
                     Text(
-                        text = "Aksi Cepat",
+                        "Dashboard belum dapat dimuat",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
 
-                    Spacer(
-                        modifier = Modifier.height(10.dp)
+                    Spacer(Modifier.height(6.dp))
+
+                    Text(
+                        error ?: "Periksa koneksi internet dan server.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    Spacer(Modifier.height(16.dp))
+
+                    Button(
+                        onClick = {
+                            reload++
+                        }
                     ) {
-                        QuickActionCard(
-                            modifier = Modifier.weight(1f),
-                            icon = Icons.Default.Badge,
-                            title = "Presensi",
-                            description = "Absen hari ini",
+                        Text("Coba Lagi")
+                    }
+                }
+            }
+
+            else -> {
+                val data = dashboard!!
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    item {
+                        HeaderDukuh(
+                            nama = data.profil.namaLengkap,
+                            jabatan = data.profil.jabatan,
+                            wilayah = data.profil.wilayah,
+                            jumlahNotifikasi = jumlahNotifikasi,
+                            onProfil = {
+                                navController.navigate(Screen.ProfilDukuh.route)
+                            },
+                            onNotifikasi = {
+                                navController.navigate(Screen.NotifikasiDukuh.route)
+                            }
+                        )
+                    }
+
+                    if (jumlahPending > 0 || jumlahErrorOffline > 0) {
+                        item {
+                            OfflineDukuhCard(
+                                jumlahPending = jumlahPending,
+                                jumlahError = jumlahErrorOffline,
+                                onSinkronkan = {
+                                    AttendanceSyncWorker.jadwalkan(context)
+                                }
+                            )
+                        }
+                    }
+
+                    item {
+                        PresensiDukuhCard(
+                            status = data.absensiHariIni.status,
+                            masuk = data.absensiHariIni.jamMasuk ?: "—",
+                            pulang = data.absensiHariIni.jamPulang ?: "—",
                             onClick = {
                                 navController.navigate(
                                     Screen.AbsenMasukDukuh.route
                                 )
                             }
                         )
-
-                        QuickActionCard(
-                            modifier = Modifier.weight(1f),
-                            icon = Icons.AutoMirrored.Filled.EventNote,
-                            title = "Kegiatan",
-                            description = "Tambah laporan",
-                            onClick = {
-                                navController.navigate(
-                                    Screen.TambahKegiatanDusun.route
-                                )
-                            }
-                        )
                     }
-                }
-            }
 
-            // STATISTIK
-
-            item {
-                Column {
-                    Text(
-                        text = "Ringkasan",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(
-                            horizontal = 16.dp
-                        )
-                    )
-
-                    Spacer(
-                        modifier = Modifier.height(10.dp)
-                    )
-
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(178.dp)
-                            .padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        userScrollEnabled = false
-                    ) {
-                        item {
-                            DukuhStatCard(
-                                title = "Kehadiran",
-                                value = "20 Hari",
-                                subtitle = "Bulan ini",
-                                icon = Icons.Default.CheckCircle
+                    item {
+                        Column(
+                            Modifier.padding(horizontal = 16.dp)
+                        ) {
+                            JudulBagian(
+                                judul = "Ringkasan Bulanan",
+                                keterangan = data.ringkasan.labelBulan
                             )
-                        }
 
-                        item {
-                            DukuhStatCard(
-                                title = "Terlambat",
-                                value = "2 Hari",
-                                subtitle = "Bulan ini",
-                                icon = Icons.Default.Timelapse
-                            )
-                        }
+                            Spacer(Modifier.height(12.dp))
 
-                        item {
-                            DukuhStatCard(
-                                title = "Kegiatan",
-                                value = "12",
-                                subtitle = "Dilaporkan",
-                                icon = Icons.Default.CalendarMonth
-                            )
-                        }
-
-                        item {
-                            DukuhStatCard(
-                                title = "Wilayah",
-                                value = "Klepu",
-                                subtitle = "Wilayah tugas",
-                                icon = Icons.Default.LocationOn
-                            )
-                        }
-                    }
-                }
-            }
-
-            // MENU
-
-            item {
-                Column {
-                    Text(
-                        text = "Menu Utama",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(
-                            horizontal = 16.dp
-                        )
-                    )
-
-                    Spacer(
-                        modifier = Modifier.height(4.dp)
-                    )
-
-                    Text(
-                        text = "Akses fitur pengelolaan presensi dan kegiatan dusun.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(
-                            horizontal = 16.dp
-                        )
-                    )
-
-                    Spacer(
-                        modifier = Modifier.height(12.dp)
-                    )
-
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(300.dp)
-                            .padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        userScrollEnabled = false
-                    ) {
-                        items(
-                            items = menuItems,
-                            key = { it.title }
-                        ) { item ->
-
-                            DukuhMenuCard(
-                                item = item,
-                                onClick = {
-                                    navController.navigate(
-                                        item.route
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(2),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(178.dp),
+                                userScrollEnabled = false,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                item {
+                                    StatDukuh(
+                                        "Kehadiran",
+                                        "${data.ringkasan.jumlahHariHadir} Hari",
+                                        "Bulan ini",
+                                        Icons.Default.CheckCircle
                                     )
                                 }
-                            )
-                        }
-                    }
-                }
-            }
 
-            // WILAYAH
-
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    MaterialTheme.colorScheme.primary.copy(
-                                        alpha = 0.12f
+                                item {
+                                    StatDukuh(
+                                        "Kegiatan",
+                                        "${data.ringkasan.jumlahKegiatan}",
+                                        "Dilaporkan",
+                                        Icons.Default.CalendarMonth
                                     )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.LocationOn,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
+                                }
+
+                                item {
+                                    StatDukuh(
+                                        "Wilayah",
+                                        data.profil.wilayah.ifBlank {
+                                            "Belum diatur"
+                                        },
+                                        "Wilayah tugas",
+                                        Icons.Default.LocationOn
+                                    )
+                                }
+
+                                item {
+                                    StatDukuh(
+                                        "Jabatan",
+                                        data.profil.jabatan.ifBlank {
+                                            "Dukuh"
+                                        },
+                                        "Jabatan pengguna",
+                                        Icons.Default.Badge
+                                    )
+                                }
+                            }
                         }
-
-                        Spacer(
-                            modifier = Modifier.size(12.dp)
-                        )
-
-                        Column(
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = "Wilayah Tugas",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-
-                            Spacer(
-                                modifier = Modifier.height(2.dp)
-                            )
-
-                            Text(
-                                text = "Dusun Klepu",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-
-                            Text(
-                                text = "Pastikan lokasi kegiatan sesuai wilayah tugas.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(
-                                    alpha = 0.8f
-                                )
-                            )
-                        }
-
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
                     }
-                }
-            }
 
-            // PROFIL
-
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    MaterialTheme.colorScheme.primaryContainer
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-
-                        Spacer(
-                            modifier = Modifier.size(12.dp)
-                        )
-
+                    item {
                         Column(
-                            modifier = Modifier.weight(1f)
+                            Modifier.padding(horizontal = 16.dp)
                         ) {
-                            Text(
-                                text = "Budi Santoso",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
+                            JudulBagian(
+                                judul = "Menu Utama",
+                                keterangan = "Pilih layanan yang ingin digunakan"
                             )
 
-                            Text(
-                                text = "Dukuh Dusun Klepu",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Spacer(Modifier.height(12.dp))
+
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(2),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(450.dp),
+                                userScrollEnabled = false,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(menu) { item ->
+                                    MenuCardDukuh(item) {
+                                        navController.navigate(item.route)
+                                    }
+                                }
+                            }
                         }
+                    }
 
-                        OutlinedButton(
-                            onClick = {
-                                navController.navigate(
-                                    Screen.ProfilDukuh.route
-                                )
+                    item {
+                        InfoDukuhCard(
+                            judul = "Wilayah Tugas",
+                            isi = data.profil.wilayah.ifBlank {
+                                "Belum diatur"
                             },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(
-                                horizontal = 12.dp
+                            keterangan = "Pastikan kegiatan sesuai wilayah tugas.",
+                            ikon = Icons.Default.LocationOn
+                        )
+                    }
+
+                    item {
+                        Card(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surface
                             )
                         ) {
-                            Text("Profil")
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(46.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.Person,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+
+                                Spacer(Modifier.width(12.dp))
+
+                                Column(
+                                    Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        data.profil.namaLengkap.ifBlank {
+                                            "Pengguna Dukuh"
+                                        },
+                                        fontWeight = FontWeight.Bold
+                                    )
+
+                                    Text(
+                                        listOf(
+                                            data.profil.jabatan,
+                                            data.profil.wilayah
+                                        )
+                                            .filter { it.isNotBlank() }
+                                            .joinToString(" • ")
+                                            .ifBlank { "Dukuh" },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                TextButton(
+                                    onClick = {
+                                        navController.navigate(
+                                            Screen.ProfilDukuh.route
+                                        )
+                                    }
+                                ) {
+                                    Text("Profil")
+                                }
+                            }
                         }
                     }
-                }
-            }
 
-            // INFO
-
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = 16.dp,
-                            vertical = 2.dp
-                        ),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-
-                    Spacer(
-                        modifier = Modifier.size(8.dp)
-                    )
-
-                    Text(
-                        text = "SI ABSEN • Kalurahan Purwobinangun",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    item {
+                        Text(
+                            "SI ABSEN • Kalurahan Purwobinangun",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+// ======================================================
+// KARTU STATUS ANTREAN OFFLINE
+// ======================================================
+
 @Composable
-private fun DukuhHeader(
-    onProfileClick: () -> Unit
+private fun OfflineDukuhCard(
+    jumlahPending: Int,
+    jumlahError: Int,
+    onSinkronkan: () -> Unit
 ) {
-    Box(
+    Card(
         modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (jumlahPending > 0) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.CloudUpload,
+                        contentDescription = null,
+                        tint = Color(0xFFF57C00),
+                        modifier = Modifier.size(30.dp)
+                    )
+
+                    Spacer(Modifier.width(12.dp))
+
+                    Column(
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            "$jumlahPending presensi menunggu sinkronisasi",
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFE65100)
+                        )
+
+                        Text(
+                            "Data tersimpan di perangkat dan akan dikirim saat internet tersedia.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    IconButton(onClick = onSinkronkan) {
+                        Icon(
+                            Icons.Default.Sync,
+                            contentDescription = "Sinkronkan presensi",
+                            tint = Color(0xFFF57C00)
+                        )
+                    }
+                }
+            }
+
+            if (jumlahError > 0) {
+                if (jumlahPending > 0) {
+                    HorizontalDivider()
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.ErrorOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(28.dp)
+                    )
+
+                    Spacer(Modifier.width(12.dp))
+
+                    Column {
+                        Text(
+                            "$jumlahError presensi perlu diperiksa",
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.error
+                        )
+
+                        Text(
+                            "Ada data yang gagal diproses. Periksa kembali data presensi tersebut.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ======================================================
+// HEADER DUKUH
+// ======================================================
+
+@Composable
+private fun HeaderDukuh(
+    nama: String,
+    jabatan: String,
+    wilayah: String,
+    jumlahNotifikasi: Int,
+    onProfil: () -> Unit,
+    onNotifikasi: () -> Unit
+) {
+    Column(
+        Modifier
             .fillMaxWidth()
             .clip(
                 RoundedCornerShape(
@@ -509,180 +605,164 @@ private fun DukuhHeader(
                     bottomEnd = 28.dp
                 )
             )
-            .background(
-                MaterialTheme.colorScheme.primary
-            )
-            .padding(
-                horizontal = 20.dp,
-                vertical = 22.dp
-            )
+            .background(MaterialTheme.colorScheme.primary)
+            .padding(horizontal = 20.dp, vertical = 22.dp)
     ) {
-        Column {
-
-            // TOP BAR
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = "SI ABSEN",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-
-                    Text(
-                        text = "Kalurahan Purwobinangun",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimary.copy(
-                            alpha = 0.78f
-                        )
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(
-                            MaterialTheme.colorScheme.onPrimary.copy(
-                                alpha = 0.14f
-                            )
-                        )
-                        .clickable {
-                            onProfileClick()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = "Profil",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(23.dp)
-                    )
-                }
-            }
-
-            Spacer(
-                modifier = Modifier.height(24.dp)
-            )
-
-            Text(
-                text = "Selamat datang 👋",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimary.copy(
-                    alpha = 0.82f
-                )
-            )
-
-            Spacer(
-                modifier = Modifier.height(3.dp)
-            )
-
-            Text(
-                text = "Budi Santoso",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimary
-            )
-
-            Spacer(
-                modifier = Modifier.height(4.dp)
-            )
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.LocationOn,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary.copy(
-                        alpha = 0.8f
-                    ),
-                    modifier = Modifier.size(15.dp)
-                )
-
-                Spacer(
-                    modifier = Modifier.size(4.dp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "SI ABSEN",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimary
                 )
 
                 Text(
-                    text = "Dukuh Dusun Klepu",
+                    "Kalurahan Purwobinangun",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimary.copy(
-                        alpha = 0.82f
+                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
+                )
+            }
+
+            Box {
+                IconButton(onClick = onNotifikasi) {
+                    Icon(
+                        Icons.Default.Notifications,
+                        contentDescription = "Notifikasi",
+                        tint = MaterialTheme.colorScheme.onPrimary
                     )
+                }
+
+                if (jumlahNotifikasi > 0) {
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .size(19.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.error),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            if (jumlahNotifikasi > 99) {
+                                "99+"
+                            } else {
+                                jumlahNotifikasi.toString()
+                            },
+                            color = MaterialTheme.colorScheme.onError,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            IconButton(onClick = onProfil) {
+                Icon(
+                    Icons.Default.Person,
+                    contentDescription = "Profil",
+                    tint = MaterialTheme.colorScheme.onPrimary
+                )
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+
+        Text(
+            "Selamat datang 👋",
+            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
+            style = MaterialTheme.typography.bodyMedium
+        )
+
+        Spacer(Modifier.height(4.dp))
+
+        Text(
+            nama.ifBlank { "Pengguna Dukuh" },
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onPrimary
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        Surface(
+            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f),
+            shape = RoundedCornerShape(50.dp)
+        ) {
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Default.LocationOn,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(16.dp)
+                )
+
+                Spacer(Modifier.width(6.dp))
+
+                Text(
+                    listOf(jabatan, wilayah)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" • ")
+                        .ifBlank { "Dukuh" },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimary
                 )
             }
         }
     }
 }
 
+// ======================================================
+// PRESENSI DUKUH
+// ======================================================
+
 @Composable
-private fun DukuhAttendanceCard(
+private fun PresensiDukuhCard(
+    status: String,
+    masuk: String,
+    pulang: String,
     onClick: () -> Unit
 ) {
     Card(
-        modifier = Modifier
+        Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
         shape = RoundedCornerShape(20.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 2.dp
         )
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp)
-        ) {
-
-            // STATUS
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        Column(Modifier.padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    modifier = Modifier
+                    Modifier
                         .size(46.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            MaterialTheme.colorScheme.primaryContainer
-                        ),
+                        .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.CheckCircle,
+                        Icons.Default.FactCheck,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(25.dp)
                     )
                 }
 
-                Spacer(
-                    modifier = Modifier.size(12.dp)
-                )
+                Spacer(Modifier.width(12.dp))
 
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
+                Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Presensi Hari Ini",
+                        "Presensi Hari Ini",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    Spacer(
-                        modifier = Modifier.height(2.dp)
-                    )
-
                     Text(
-                        text = "Hadir",
+                        status,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -691,70 +771,61 @@ private fun DukuhAttendanceCard(
 
                 Surface(
                     shape = RoundedCornerShape(50.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer
+                    color = if (status.equals("Hadir", true)) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    }
                 ) {
                     Text(
-                        text = "Aktif",
+                        if (status.equals("Hadir", true)) {
+                            "Sudah absen"
+                        } else {
+                            "Belum absen"
+                        },
                         modifier = Modifier.padding(
                             horizontal = 10.dp,
-                            vertical = 6.dp
+                            vertical = 7.dp
                         ),
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
 
-            Spacer(
-                modifier = Modifier.height(16.dp)
-            )
-
-            // JAM
+            Spacer(Modifier.height(18.dp))
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                AttendanceTimeCard(
-                    modifier = Modifier.weight(1f),
-                    title = "Jam Masuk",
-                    value = "07:15",
-                    icon = Icons.Default.Schedule
+                WaktuCard(
+                    Modifier.weight(1f),
+                    "Jam Masuk",
+                    masuk,
+                    Icons.Default.Login
                 )
 
-                AttendanceTimeCard(
-                    modifier = Modifier.weight(1f),
-                    title = "Jam Pulang",
-                    value = "16:00",
-                    icon = Icons.Default.Today
+                WaktuCard(
+                    Modifier.weight(1f),
+                    "Jam Pulang",
+                    pulang,
+                    Icons.Default.Logout
                 )
             }
 
-            Spacer(
-                modifier = Modifier.height(16.dp)
-            )
+            Spacer(Modifier.height(16.dp))
 
             Button(
                 onClick = onClick,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary
-                )
+                shape = RoundedCornerShape(12.dp)
             ) {
+                Text("Lihat Presensi")
+                Spacer(Modifier.width(8.dp))
                 Icon(
-                    imageVector = Icons.Default.Badge,
+                    Icons.Default.ArrowForward,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
-                )
-
-                Spacer(
-                    modifier = Modifier.size(8.dp)
-                )
-
-                Text(
-                    text = "Lihat Presensi"
                 )
             }
         }
@@ -762,42 +833,39 @@ private fun DukuhAttendanceCard(
 }
 
 @Composable
-private fun AttendanceTimeCard(
-    modifier: Modifier = Modifier,
-    title: String,
-    value: String,
-    icon: ImageVector
+private fun WaktuCard(
+    modifier: Modifier,
+    judul: String,
+    waktu: String,
+    ikon: ImageVector
 ) {
     Surface(
-        modifier = modifier,
+        modifier,
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = icon,
+                ikon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier.size(21.dp)
             )
 
-            Spacer(
-                modifier = Modifier.size(8.dp)
-            )
+            Spacer(Modifier.width(9.dp))
 
             Column {
                 Text(
-                    text = title,
+                    judul,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Text(
-                    text = value,
-                    style = MaterialTheme.typography.titleSmall,
+                    waktu,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -805,131 +873,87 @@ private fun AttendanceTimeCard(
     }
 }
 
+// ======================================================
+// JUDUL BAGIAN
+// ======================================================
+
 @Composable
-private fun QuickActionCard(
-    modifier: Modifier = Modifier,
-    icon: ImageVector,
-    title: String,
-    description: String,
-    onClick: () -> Unit
+private fun JudulBagian(
+    judul: String,
+    keterangan: String
 ) {
-    Card(
-        modifier = modifier.clickable {
-            onClick()
-        },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 1.dp
+    Column {
+        Text(
+            judul,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
         )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(13.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(
-                        MaterialTheme.colorScheme.primaryContainer
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(21.dp)
-                )
-            }
 
-            Spacer(
-                modifier = Modifier.size(9.dp)
-            )
-
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        Text(
+            keterangan,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
+// ======================================================
+// STATISTIK DUKUH
+// ======================================================
+
 @Composable
-private fun DukuhStatCard(
-    title: String,
-    value: String,
-    subtitle: String,
-    icon: ImageVector
+private fun StatDukuh(
+    judul: String,
+    nilai: String,
+    keterangan: String,
+    ikon: ImageVector
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 1.dp
-        )
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Row(
-            modifier = Modifier
+            Modifier
                 .fillMaxWidth()
                 .padding(13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                modifier = Modifier
+                Modifier
                     .size(38.dp)
                     .clip(RoundedCornerShape(11.dp))
-                    .background(
-                        MaterialTheme.colorScheme.primaryContainer
-                    ),
+                    .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = icon,
+                    ikon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(19.dp)
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
-            Spacer(
-                modifier = Modifier.size(10.dp)
-            )
+            Spacer(Modifier.width(10.dp))
 
             Column {
                 Text(
-                    text = title,
+                    judul,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Text(
-                    text = value,
+                    nilai,
+                    fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
+                    maxLines = 1
                 )
 
                 Text(
-                    text = subtitle,
+                    keterangan,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -938,62 +962,58 @@ private fun DukuhStatCard(
     }
 }
 
+// ======================================================
+// MENU CARD DUKUH
+// ======================================================
+
 @Composable
-private fun DukuhMenuCard(
-    item: DukuhMenuItem,
+private fun MenuCardDukuh(
+    item: MenuDukuh,
     onClick: () -> Unit
 ) {
     Card(
-        modifier = Modifier
+        Modifier
             .fillMaxWidth()
-            .height(140.dp)
-            .clickable {
-                onClick()
-            },
-        shape = RoundedCornerShape(16.dp),
+            .height(142.dp)
+            .clickable { onClick() },
+        shape = RoundedCornerShape(17.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 1.dp
-        )
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp)
+            Modifier
+                .fillMaxSize()
+                .padding(14.dp)
         ) {
             Box(
-                modifier = Modifier
+                Modifier
                     .size(42.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        MaterialTheme.colorScheme.primaryContainer
-                    ),
+                    .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = item.icon,
+                    item.ikon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(22.dp)
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(23.dp)
                 )
             }
 
-            Spacer(
-                modifier = Modifier.height(9.dp)
-            )
+            Spacer(Modifier.height(10.dp))
 
             Text(
-                text = item.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
+                item.judul,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleSmall
             )
 
-            Spacer(
-                modifier = Modifier.height(3.dp)
-            )
+            Spacer(Modifier.height(3.dp))
 
             Text(
-                text = item.description,
+                item.deskripsi,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1001,21 +1021,90 @@ private fun DukuhMenuCard(
     }
 }
 
+// ======================================================
+// INFORMASI WILAYAH DUKUH
+// ======================================================
+
 @Composable
-private fun DukuhBottomNavigation(
-    navController: NavController
+private fun InfoDukuhCard(
+    judul: String,
+    isi: String,
+    keterangan: String,
+    ikon: ImageVector
 ) {
+    Card(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer
+        ),
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    ikon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            Column {
+                Text(
+                    judul,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+
+                Text(
+                    isi,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+
+                Text(
+                    keterangan,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(
+                        alpha = 0.8f
+                    )
+                )
+            }
+        }
+    }
+}
+
+// ======================================================
+// NAVIGASI BAWAH DUKUH
+// ======================================================
+
+@Composable
+private fun BottomNavDukuh(navController: NavController) {
     NavigationBar(
-        modifier = Modifier.navigationBarsPadding()
+        modifier = Modifier.navigationBarsPadding(),
+        containerColor = MaterialTheme.colorScheme.surface
     ) {
         NavigationBarItem(
             selected = true,
             onClick = {},
             icon = {
-                Icon(
-                    imageVector = Icons.Default.Home,
-                    contentDescription = null
-                )
+                Icon(Icons.Default.Home, contentDescription = null)
             },
             label = {
                 Text("Beranda")
@@ -1025,15 +1114,10 @@ private fun DukuhBottomNavigation(
         NavigationBarItem(
             selected = false,
             onClick = {
-                navController.navigate(
-                    Screen.AbsenMasukDukuh.route
-                )
+                navController.navigate(Screen.AbsenMasukDukuh.route)
             },
             icon = {
-                Icon(
-                    imageVector = Icons.Default.Badge,
-                    contentDescription = null
-                )
+                Icon(Icons.Default.Badge, contentDescription = null)
             },
             label = {
                 Text("Absensi")
@@ -1043,15 +1127,10 @@ private fun DukuhBottomNavigation(
         NavigationBarItem(
             selected = false,
             onClick = {
-                navController.navigate(
-                    Screen.KegiatanDusun.route
-                )
+                navController.navigate(Screen.KegiatanDusun.route)
             },
             icon = {
-                Icon(
-                    imageVector = Icons.Default.CalendarMonth,
-                    contentDescription = null
-                )
+                Icon(Icons.Default.CalendarMonth, contentDescription = null)
             },
             label = {
                 Text("Kegiatan")
@@ -1061,15 +1140,10 @@ private fun DukuhBottomNavigation(
         NavigationBarItem(
             selected = false,
             onClick = {
-                navController.navigate(
-                    Screen.RekapDusun.route
-                )
+                navController.navigate(Screen.RekapDusun.route)
             },
             icon = {
-                Icon(
-                    imageVector = Icons.Default.Assessment,
-                    contentDescription = null
-                )
+                Icon(Icons.Default.Assessment, contentDescription = null)
             },
             label = {
                 Text("Riwayat")
@@ -1079,15 +1153,10 @@ private fun DukuhBottomNavigation(
         NavigationBarItem(
             selected = false,
             onClick = {
-                navController.navigate(
-                    Screen.PengaturanAkunDukuh.route
-                )
+                navController.navigate(Screen.PengaturanAkunDukuh.route)
             },
             icon = {
-                Icon(
-                    imageVector = Icons.Default.MoreHoriz,
-                    contentDescription = null
-                )
+                Icon(Icons.Default.MoreHoriz, contentDescription = null)
             },
             label = {
                 Text("Lainnya")

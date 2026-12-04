@@ -1,10 +1,21 @@
+
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package com.example.si_absen.ui.dukuh
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
@@ -16,9 +27,17 @@ import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material3.*
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,371 +45,249 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PanduanDukuhScreen() {
-
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-
-                        Text(
-                            text = "Panduan Pengguna",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-
-                        Text(
-                            text = "Panduan penggunaan SI ABSEN",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                    Text(
+                        text = "Panduan Penggunaan",
+                        fontWeight = FontWeight.SemiBold
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
             )
-        }
+        },
+        containerColor = MaterialTheme.colorScheme.background
+    ) { innerPadding ->
 
-    ) { padding ->
-
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .padding(innerPadding)
                 .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            item {
+                Spacer(modifier = Modifier.height(4.dp))
 
-            Spacer(
-                modifier = Modifier.height(8.dp)
-            )
-            // HEADER
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Assignment,
+                                contentDescription = null,
+                                modifier = Modifier.size(30.dp),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primary
+                            Text(
+                                text = "Panduan SI ABSEN",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+
+                        Text(
+                            text = "Panduan penggunaan aplikasi SI ABSEN untuk membantu Dukuh melakukan presensi dan mengelola kegiatan dusun.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+
+            item {
+                Text(
+                    text = "Langkah Penggunaan",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
                 )
-            ) {
+            }
 
-                Row(
+            item {
+                PanduanItem(
+                    nomor = 1,
+                    icon = Icons.Default.Schedule,
+                    judul = "Absen Masuk",
+                    deskripsi = "Lakukan presensi masuk ketika mulai menjalankan tugas. Waktu presensi Dukuh mengikuti ketentuan jadwal yang berlaku dan tidak menggunakan batas jam masuk Pegawai. Pastikan lokasi GPS terdeteksi dan ambil foto sesuai instruksi aplikasi."
+                )
+            }
+
+            item {
+                PanduanItem(
+                    nomor = 2,
+                    icon = Icons.Default.Event,
+                    judul = "Kegiatan Dusun",
+                    deskripsi = "Gunakan menu Kegiatan Dusun untuk mencatat dan mengelola kegiatan yang diselenggarakan di wilayah dusun. Isi informasi kegiatan sesuai kolom yang tersedia, seperti nama kegiatan, tanggal, waktu, dan keterangan."
+                )
+            }
+
+            item {
+                PanduanItem(
+                    nomor = 3,
+                    icon = Icons.Default.CameraAlt,
+                    judul = "Absen Kegiatan",
+                    deskripsi = "Gunakan menu Absen Kegiatan untuk mencatat keikutsertaan dalam suatu kegiatan. Lengkapi kategori kegiatan, keterangan, foto dokumentasi, dan lokasi GPS sesuai instruksi aplikasi."
+                )
+            }
+
+            item {
+                PanduanItem(
+                    nomor = 4,
+                    icon = Icons.Default.CheckCircle,
+                    judul = "Absen Pulang",
+                    deskripsi = "Lakukan presensi pulang setelah menyelesaikan kegiatan atau tugas pada hari tersebut. Pastikan foto dan lokasi GPS berhasil direkam sebelum mengirimkan presensi."
+                )
+            }
+
+            item {
+                PanduanItem(
+                    nomor = 5,
+                    icon = Icons.Default.History,
+                    judul = "Riwayat Kehadiran",
+                    deskripsi = "Gunakan menu riwayat untuk melihat catatan presensi yang telah dilakukan. Periksa kembali tanggal, jenis presensi, dan informasi yang tercantum."
+                )
+            }
+
+            item {
+                PanduanItem(
+                    nomor = 6,
+                    icon = Icons.Default.CalendarMonth,
+                    judul = "Rekap Kehadiran",
+                    deskripsi = "Gunakan menu rekap untuk melihat ringkasan data kehadiran apabila fitur tersebut tersedia pada akun Anda. Perhatikan periode dan informasi yang ditampilkan."
+                )
+            }
+
+            item {
+                Text(
+                    text = "Tips Penggunaan",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    elevation = CardDefaults.cardElevation(
+                        defaultElevation = 1.dp
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        PanduanTipsRow(
+                            icon = Icons.Default.LocationOn,
+                            teks = "Aktifkan GPS dan pastikan lokasi perangkat terdeteksi dengan benar."
+                        )
+
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+
+                        PanduanTipsRow(
+                            icon = Icons.Default.CameraAlt,
+                            teks = "Pastikan izin kamera aktif dan foto dapat diambil dengan jelas."
+                        )
+
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+
+                        PanduanTipsRow(
+                            icon = Icons.Default.Schedule,
+                            teks = "Lakukan presensi sesuai jadwal dan ketentuan yang berlaku."
+                        )
+
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+
+                        PanduanTipsRow(
+                            icon = Icons.Default.CheckCircle,
+                            teks = "Pastikan muncul pemberitahuan bahwa presensi berhasil dikirim."
+                        )
+                    }
+                }
+            }
+
+            item {
+                Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(20.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-
-                    Surface(
-                        modifier = Modifier.size(56.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.onPrimary.copy(
-                            alpha = 0.15f
-                        )
-                    ) {
-
-                        Box(
-                            contentAlignment = Alignment.Center
-                        ) {
-
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.HelpOutline,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(30.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(
-                        modifier = Modifier.width(14.dp)
+                        .padding(bottom = 20.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer
                     )
-
-                    Column(
-                        modifier = Modifier.weight(1f)
-                    ) {
-
-                        Text(
-                            text = "Panduan SI ABSEN",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-
-                        Spacer(
-                            modifier = Modifier.height(4.dp)
-                        )
-
-                        Text(
-                            text = "Ikuti panduan berikut untuk menggunakan fitur absensi dan kegiatan dusun.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimary.copy(
-                                alpha = 0.85f
-                            )
-                        )
-                    }
-                }
-            }
-
-            Spacer(
-                modifier = Modifier.height(20.dp)
-            )
-            // TITLE
-
-            Text(
-                text = "Cara Menggunakan Aplikasi",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            Spacer(
-                modifier = Modifier.height(4.dp)
-            )
-
-            Text(
-                text = "Ikuti langkah-langkah berikut sesuai kebutuhan Anda.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(
-                modifier = Modifier.height(12.dp)
-            )
-            // PANDUAN
-
-            PanduanItem(
-                nomor = "1",
-                judul = "Absen Masuk",
-                deskripsi = "Lakukan absensi masuk sebelum memulai aktivitas. Pastikan GPS aktif dan ambil foto selfie sesuai ketentuan.",
-                icon = Icons.Default.LocationOn
-            )
-
-            PanduanItem(
-                nomor = "2",
-                judul = "Input Kegiatan Dusun",
-                deskripsi = "Tambahkan kegiatan yang dilaksanakan di wilayah dusun, kemudian lengkapi informasi kegiatan dan dokumentasi.",
-                icon = Icons.Default.Event
-            )
-
-            PanduanItem(
-                nomor = "3",
-                judul = "Absen Pulang",
-                deskripsi = "Lakukan absensi pulang setelah seluruh aktivitas selesai. Pastikan lokasi dan foto sudah sesuai.",
-                icon = Icons.Default.CheckCircle
-            )
-
-            PanduanItem(
-                nomor = "4",
-                judul = "Cek Riwayat Kegiatan",
-                deskripsi = "Lihat daftar kegiatan yang pernah diajukan, termasuk tanggal kegiatan dan status validasinya.",
-                icon = Icons.Default.History
-            )
-
-            PanduanItem(
-                nomor = "5",
-                judul = "Lihat Rekap Kehadiran",
-                deskripsi = "Pantau rekap kehadiran dan statistik absensi untuk mengetahui aktivitas kehadiran Anda.",
-                icon = Icons.AutoMirrored.Filled.Assignment
-            )
-
-            Spacer(
-                modifier = Modifier.height(8.dp)
-            )
-            // TIPS
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-            ) {
-
-                Column(
-                    modifier = Modifier.padding(18.dp)
                 ) {
-
                     Row(
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(26.dp)
+                        )
 
-                        Surface(
-                            modifier = Modifier.size(40.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-
-                            Box(
-                                contentAlignment = Alignment.Center
-                            ) {
-
-                                Icon(
-                                    imageVector = Icons.Default.CameraAlt,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                            }
-                        }
-
-                        Spacer(
-                            modifier = Modifier.width(12.dp)
-                        )
-
-                        Text(
-                            text = "Tips Absensi",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
-                    Spacer(
-                        modifier = Modifier.height(12.dp)
-                    )
-
-                    PanduanTipsRow(
-                        icon = Icons.Default.LocationOn,
-                        text = "Pastikan GPS dan lokasi perangkat aktif."
-                    )
-
-                    PanduanTipsRow(
-                        icon = Icons.Default.CameraAlt,
-                        text = "Gunakan foto selfie yang jelas saat melakukan absensi."
-                    )
-
-                    PanduanTipsRow(
-                        icon = Icons.Default.Schedule,
-                        text = "Lakukan absensi sesuai jam kerja yang ditentukan."
-                    )
-                }
-            }
-
-            Spacer(
-                modifier = Modifier.height(16.dp)
-            )
-            // BANTUAN
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                elevation = CardDefaults.cardElevation(
-                    defaultElevation = 1.dp
-                )
-            ) {
-
-                Column(
-                    modifier = Modifier.padding(18.dp)
-                ) {
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-
-                        Surface(
-                            modifier = Modifier.size(42.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer
-                        ) {
-
-                            Box(
-                                contentAlignment = Alignment.Center
-                            ) {
-
-                                Icon(
-                                    imageVector = Icons.Default.Phone,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                            }
-                        }
-
-                        Spacer(
-                            modifier = Modifier.width(12.dp)
-                        )
-
-                        Column {
-
                             Text(
                                 text = "Butuh Bantuan?",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
 
                             Text(
-                                text = "Hubungi administrator sistem",
+                                text = "Jika mengalami kendala saat menggunakan aplikasi, silakan hubungi administrator SI ABSEN melalui kontak resmi yang diberikan oleh pihak Kalurahan.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         }
                     }
-
-                    Spacer(
-                        modifier = Modifier.height(16.dp)
-                    )
-
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant
-                    )
-
-                    Spacer(
-                        modifier = Modifier.height(14.dp)
-                    )
-
-                    Text(
-                        text = "Admin Sistem SI ABSEN",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    Spacer(
-                        modifier = Modifier.height(6.dp)
-                    )
-
-                    Text(
-                        text = "Email: admin@purwobinangun.id",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Text(
-                        text = "Telepon: (0274) 123456",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
-
-            Spacer(
-                modifier = Modifier.height(24.dp)
-            )
         }
     }
 }
 
 @Composable
 private fun PanduanItem(
-    nomor: String,
+    nomor: Int,
+    icon: ImageVector,
     judul: String,
-    deskripsi: String,
-    icon: ImageVector
+    deskripsi: String
 ) {
-
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 12.dp),
-        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
@@ -398,73 +295,57 @@ private fun PanduanItem(
             defaultElevation = 1.dp
         )
     ) {
-
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.Top
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // NOMOR + ICON
-
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-
-                Surface(
-                    modifier = Modifier.size(46.dp),
-                    shape = RoundedCornerShape(13.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .background(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-
-                    Box(
-                        contentAlignment = Alignment.Center
-                    ) {
-
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(23.dp)
-                        )
-                    }
+                    Text(
+                        text = nomor.toString(),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
                 }
-
-                Spacer(
-                    modifier = Modifier.height(5.dp)
-                )
-
-                Text(
-                    text = "0$nomor",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
             }
 
-            Spacer(
-                modifier = Modifier.width(14.dp)
-            )
-            // CONTENT
-
             Column(
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
 
-                Text(
-                    text = judul,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                Spacer(
-                    modifier = Modifier.height(6.dp)
-                )
+                    Text(
+                        text = judul,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
 
                 Text(
                     text = deskripsi,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -475,31 +356,23 @@ private fun PanduanItem(
 @Composable
 private fun PanduanTipsRow(
     icon: ImageVector,
-    text: String
+    teks: String
 ) {
-
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.Top
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(19.dp)
-        )
-
-        Spacer(
-            modifier = Modifier.width(10.dp)
+            modifier = Modifier.size(21.dp)
         )
 
         Text(
-            text = text,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
+            text = teks,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }

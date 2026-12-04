@@ -1,5 +1,9 @@
+
 package com.example.si_absen.ui.admin
 
+import android.content.Intent
+import android.net.Uri
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -17,73 +21,427 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.si_absen.data.SessionManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
-data class ValidasiDummy(
+private const val VERIFIKASI_BASE_URL =
+    "http://192.168.1.6/si_absen_api/"
+
+data class ValidasiKegiatan(
+    val id: Int,
     val nama: String,
+    val nik: String,
+    val jabatan: String,
     val kegiatan: String,
-    val lokasi: String,
+    val kategori: String,
+    val tanggal: String,
     val waktu: String,
-    val status: String
+    val lokasi: String,
+    val latitude: String,
+    val longitude: String,
+    val akurasi: String,
+    val fotoPath: String,
+    val status: String,
+    val catatanAdmin: String
 )
+
+private object VerifikasiKegiatanApi {
+
+    private fun request(
+        endpoint: String,
+        token: String,
+        method: String = "GET",
+        body: JSONObject? = null
+    ): JSONObject {
+
+        val connection = URL(
+            VERIFIKASI_BASE_URL + endpoint
+        ).openConnection() as HttpURLConnection
+
+        try {
+            connection.requestMethod = method
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+            connection.setRequestProperty(
+                "Accept",
+                "application/json"
+            )
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer $token"
+            )
+
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty(
+                    "Content-Type",
+                    "application/json; charset=UTF-8"
+                )
+
+                connection.outputStream.use { output ->
+                    output.write(body.toString().toByteArray(Charsets.UTF_8))
+                }
+            }
+
+            val responseCode = connection.responseCode
+
+            val responseText = (
+                    if (responseCode in 200..299) {
+                        connection.inputStream
+                    } else {
+                        connection.errorStream
+                    }
+                    )?.bufferedReader()?.use {
+                    it.readText()
+                }.orEmpty()
+
+            if (responseText.isBlank()) {
+                throw Exception("Server tidak memberikan respons.")
+            }
+
+            val json = JSONObject(responseText)
+
+            if (responseCode !in 200..299) {
+                throw Exception(
+                    json.optString(
+                        "message",
+                        "Terjadi kesalahan server ($responseCode)."
+                    )
+                )
+            }
+
+            if (
+                json.has("success") &&
+                !json.optBoolean("success", true)
+            ) {
+                throw Exception(
+                    json.optString(
+                        "message",
+                        "Permintaan gagal."
+                    )
+                )
+            }
+
+            return json
+
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    suspend fun ambilDaftar(
+        token: String
+    ): List<ValidasiKegiatan> = withContext(Dispatchers.IO) {
+
+        val response = request(
+            endpoint = "daftar_verifikasi_kegiatan.php",
+            token = token
+        )
+
+        val array = when {
+            response.opt("data") is JSONArray ->
+                response.getJSONArray("data")
+
+            response.opt("absensi") is JSONArray ->
+                response.getJSONArray("absensi")
+
+            response.opt("daftar") is JSONArray ->
+                response.getJSONArray("daftar")
+
+            else -> JSONArray()
+        }
+
+        buildList {
+
+            for (i in 0 until array.length()) {
+
+                val item = array.optJSONObject(i) ?: continue
+
+                add(
+                    ValidasiKegiatan(
+                        id = item.optInt("id"),
+
+                        nama = item.optString(
+                            "nama_lengkap",
+                            item.optString("nama", "-")
+                        ),
+
+                        nik = item.optString("nik", "-"),
+
+                        jabatan = item.optString(
+                            "nama_role",
+                            item.optString("jabatan", "-")
+                        ),
+
+                        kegiatan = item.optString(
+                            "keterangan",
+                            "-"
+                        ),
+
+                        kategori = item.optString(
+                            "kategori_kegiatan",
+                            "-"
+                        ),
+
+                        tanggal = item.optString(
+                            "tanggal",
+                            "-"
+                        ),
+
+                        waktu = item.optString(
+                            "waktu_absensi",
+                            "-"
+                        ),
+
+                        lokasi = item.optString(
+                            "lokasi",
+                            "Lokasi berdasarkan koordinat GPS"
+                        ),
+
+                        latitude = item.optString(
+                            "latitude",
+                            ""
+                        ),
+
+                        longitude = item.optString(
+                            "longitude",
+                            ""
+                        ),
+
+                        akurasi = item.optString(
+                            "akurasi_lokasi",
+                            "-"
+                        ),
+
+                        fotoPath = item.optString(
+                            "foto_path",
+                            ""
+                        ),
+
+                        status = item.optString(
+                            "status_verifikasi",
+                            "menunggu"
+                        ),
+
+                        catatanAdmin = item.optString(
+                            "catatan_admin",
+                            ""
+                        )
+                    )
+                )
+            }
+        }
+    }
+
+    suspend fun updateStatus(
+        token: String,
+        idAbsensi: Int,
+        status: String,
+        catatan: String
+    ): String = withContext(Dispatchers.IO) {
+
+        val body = JSONObject().apply {
+            put("id_absensi", idAbsensi)
+            put("status_verifikasi", status)
+            put("catatan_admin", catatan)
+        }
+
+        val response = request(
+            endpoint = "update_verifikasi_kegiatan.php",
+            token = token,
+            method = "POST",
+            body = body
+        )
+
+        response.optString(
+            "message",
+            "Status absensi berhasil diperbarui."
+        )
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ValidasiAbsensiScreen() {
 
-    val data = remember {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
-        listOf(
-            ValidasiDummy(
-                nama = "Budi Santoso",
-                kegiatan = "Kerja Bakti",
-                lokasi = "Dusun Klepu",
-                waktu = "08:00 WIB",
-                status = "Menunggu"
-            ),
-            ValidasiDummy(
-                nama = "Slamet Riyadi",
-                kegiatan = "Pendataan Warga",
-                lokasi = "Dusun Ngebel",
-                waktu = "09:15 WIB",
-                status = "Menunggu"
-            )
-        )
+    var data by remember {
+        mutableStateOf<List<ValidasiKegiatan>>(emptyList())
     }
 
     var selectedFilter by remember {
         mutableStateOf("Semua")
     }
 
-    val filterList = listOf(
-        "Semua",
-        "Menunggu",
-        "Disetujui",
-        "Ditolak"
-    )
+    var isLoading by remember {
+        mutableStateOf(true)
+    }
 
-    val filteredData = when (selectedFilter) {
-        "Semua" -> data
-        else -> data.filter {
-            it.status == selectedFilter
+    var isUpdating by remember {
+        mutableStateOf(false)
+    }
+
+    var errorMessage by remember {
+        mutableStateOf("")
+    }
+
+    var successMessage by remember {
+        mutableStateOf("")
+    }
+
+    var selectedItem by remember {
+        mutableStateOf<ValidasiKegiatan?>(null)
+    }
+
+    var rejectionNote by remember {
+        mutableStateOf("")
+    }
+
+    var showRejectDialog by remember {
+        mutableStateOf(false)
+    }
+
+    var showDetailDialog by remember {
+        mutableStateOf<ValidasiKegiatan?>(null)
+    }
+
+    fun loadData() {
+
+        scope.launch {
+
+            isLoading = true
+            errorMessage = ""
+
+            try {
+
+                val token = SessionManager.getToken(context)
+
+                if (token.isBlank()) {
+                    throw Exception(
+                        "Sesi Admin tidak ditemukan. Silakan login kembali."
+                    )
+                }
+
+                data = VerifikasiKegiatanApi.ambilDaftar(token)
+
+            } catch (e: Exception) {
+
+                errorMessage = e.message
+                    ?: "Gagal mengambil data absensi."
+
+                Log.e(
+                    "ValidasiAbsensi",
+                    "Gagal mengambil data",
+                    e
+                )
+
+            } finally {
+                isLoading = false
+            }
         }
     }
 
+    fun updateStatus(
+        item: ValidasiKegiatan,
+        status: String,
+        catatan: String = ""
+    ) {
+
+        if (isUpdating) return
+
+        scope.launch {
+
+            isUpdating = true
+            errorMessage = ""
+            successMessage = ""
+
+            try {
+
+                val token = SessionManager.getToken(context)
+
+                if (token.isBlank()) {
+                    throw Exception(
+                        "Sesi Admin tidak ditemukan. Silakan login kembali."
+                    )
+                }
+
+                val message = VerifikasiKegiatanApi.updateStatus(
+                    token = token,
+                    idAbsensi = item.id,
+                    status = status,
+                    catatan = catatan
+                )
+
+                successMessage = message
+                showRejectDialog = false
+                selectedItem = null
+                rejectionNote = ""
+
+                loadData()
+
+            } catch (e: Exception) {
+
+                errorMessage = e.message
+                    ?: "Gagal memperbarui status."
+
+                Log.e(
+                    "ValidasiAbsensi",
+                    "Gagal update status",
+                    e
+                )
+
+            } finally {
+                isUpdating = false
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        loadData()
+    }
+
+    val filteredData = when (selectedFilter) {
+        "Menunggu" -> data.filter {
+            it.status == "menunggu"
+        }
+
+        "Disetujui" -> data.filter {
+            it.status == "valid"
+        }
+
+        "Ditolak" -> data.filter {
+            it.status == "ditolak"
+        }
+
+        else -> data
+    }
+
     val totalMenunggu = data.count {
-        it.status == "Menunggu"
+        it.status == "menunggu"
     }
 
     val totalDisetujui = data.count {
-        it.status == "Disetujui"
+        it.status == "valid"
     }
 
     val totalDitolak = data.count {
-        it.status == "Ditolak"
+        it.status == "ditolak"
     }
 
     Scaffold(
@@ -93,7 +451,6 @@ fun ValidasiAbsensiScreen() {
             TopAppBar(
                 title = {
                     Column {
-
                         Text(
                             text = "Validasi Absensi",
                             style = MaterialTheme.typography.titleLarge,
@@ -104,6 +461,20 @@ fun ValidasiAbsensiScreen() {
                             text = "Verifikasi absensi kegiatan",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+
+                actions = {
+                    IconButton(
+                        onClick = {
+                            loadData()
+                        },
+                        enabled = !isLoading && !isUpdating
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Muat ulang"
                         )
                     }
                 }
@@ -126,8 +497,6 @@ fun ValidasiAbsensiScreen() {
 
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-
-            // HEADER
 
             item {
 
@@ -155,7 +524,6 @@ fun ValidasiAbsensiScreen() {
                             Box(
                                 contentAlignment = Alignment.Center
                             ) {
-
                                 Icon(
                                     imageVector = Icons.Default.VerifiedUser,
                                     contentDescription = null,
@@ -165,9 +533,7 @@ fun ValidasiAbsensiScreen() {
                             }
                         }
 
-                        Spacer(
-                            modifier = Modifier.width(16.dp)
-                        )
+                        Spacer(modifier = Modifier.width(16.dp))
 
                         Column(
                             modifier = Modifier.weight(1f)
@@ -199,8 +565,6 @@ fun ValidasiAbsensiScreen() {
                     }
                 }
             }
-
-            // RINGKASAN
 
             item {
 
@@ -238,8 +602,6 @@ fun ValidasiAbsensiScreen() {
                 }
             }
 
-            // FILTER
-
             item {
 
                 Column {
@@ -250,20 +612,22 @@ fun ValidasiAbsensiScreen() {
                         fontWeight = FontWeight.Bold
                     )
 
-                    Spacer(
-                        modifier = Modifier.height(8.dp)
-                    )
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(
-                                rememberScrollState()
-                            ),
+                            .horizontalScroll(rememberScrollState()),
+
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
 
-                        filterList.forEach { filter ->
+                        listOf(
+                            "Semua",
+                            "Menunggu",
+                            "Disetujui",
+                            "Ditolak"
+                        ).forEach { filter ->
 
                             FilterChip(
                                 selected = selectedFilter == filter,
@@ -279,7 +643,51 @@ fun ValidasiAbsensiScreen() {
                 }
             }
 
-            // HASIL
+            if (errorMessage.isNotBlank()) {
+
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp)
+                        ) {
+                            Text(
+                                text = errorMessage,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+
+                            TextButton(
+                                onClick = {
+                                    loadData()
+                                }
+                            ) {
+                                Text("Coba lagi")
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (successMessage.isNotBlank()) {
+
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer
+                        )
+                    ) {
+                        Text(
+                            text = successMessage,
+                            modifier = Modifier.padding(14.dp),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
 
             item {
 
@@ -309,7 +717,6 @@ fun ValidasiAbsensiScreen() {
                         shape = RoundedCornerShape(9.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant
                     ) {
-
                         Text(
                             text = filteredData.size.toString(),
                             modifier = Modifier.padding(
@@ -317,17 +724,39 @@ fun ValidasiAbsensiScreen() {
                                 vertical = 5.dp
                             ),
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
             }
 
-            if (filteredData.isEmpty()) {
+            if (isLoading) {
 
                 item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 35.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            CircularProgressIndicator()
 
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Text(
+                                text = "Mengambil data absensi...",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+            } else if (filteredData.isEmpty()) {
+
+                item {
                     EmptyValidasiState()
                 }
 
@@ -336,15 +765,34 @@ fun ValidasiAbsensiScreen() {
                 items(
                     items = filteredData,
                     key = {
-                        "${it.nama}-${it.waktu}"
+                        it.id
                     }
                 ) { item ->
 
-                    ValidasiCard(item)
+                    ValidasiCard(
+                        item = item,
+
+                        onApprove = {
+                            updateStatus(
+                                item = item,
+                                status = "valid"
+                            )
+                        },
+
+                        onReject = {
+                            selectedItem = item
+                            rejectionNote = ""
+                            showRejectDialog = true
+                        },
+
+                        onDetail = {
+                            showDetailDialog = item
+                        },
+
+                        isUpdating = isUpdating
+                    )
                 }
             }
-
-            // INFORMASI
 
             item {
 
@@ -368,9 +816,7 @@ fun ValidasiAbsensiScreen() {
                             modifier = Modifier.size(20.dp)
                         )
 
-                        Spacer(
-                            modifier = Modifier.width(10.dp)
-                        )
+                        Spacer(modifier = Modifier.width(10.dp))
 
                         Column {
 
@@ -380,9 +826,7 @@ fun ValidasiAbsensiScreen() {
                                 fontWeight = FontWeight.Bold
                             )
 
-                            Spacer(
-                                modifier = Modifier.height(4.dp)
-                            )
+                            Spacer(modifier = Modifier.height(4.dp))
 
                             Text(
                                 text = "Periksa data kegiatan, lokasi, waktu, dan bukti foto sebelum menyetujui pengajuan absensi.",
@@ -394,6 +838,202 @@ fun ValidasiAbsensiScreen() {
                 }
             }
         }
+    }
+
+    // DIALOG PENOLAKAN
+
+    if (showRejectDialog && selectedItem != null) {
+
+        AlertDialog(
+            onDismissRequest = {
+                if (!isUpdating) {
+                    showRejectDialog = false
+                }
+            },
+
+            title = {
+                Text(
+                    text = "Tolak Absensi Kegiatan",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+
+            text = {
+                Column {
+
+                    Text(
+                        text = "Pengajuan dari ${selectedItem?.nama} akan ditolak."
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    OutlinedTextField(
+                        value = rejectionNote,
+                        onValueChange = {
+                            rejectionNote = it
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = {
+                            Text("Catatan Admin")
+                        },
+                        placeholder = {
+                            Text("Tuliskan alasan penolakan...")
+                        },
+                        minLines = 3,
+                        enabled = !isUpdating
+                    )
+                }
+            },
+
+            confirmButton = {
+                Button(
+                    onClick = {
+                        selectedItem?.let {
+                            updateStatus(
+                                item = it,
+                                status = "ditolak",
+                                catatan = rejectionNote.trim()
+                            )
+                        }
+                    },
+                    enabled = rejectionNote.isNotBlank() && !isUpdating,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    if (isUpdating) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text("Ya, Tolak")
+                    }
+                }
+            },
+
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showRejectDialog = false
+                    },
+                    enabled = !isUpdating
+                ) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
+    // DIALOG DETAIL
+
+    showDetailDialog?.let { item ->
+
+        AlertDialog(
+            onDismissRequest = {
+                showDetailDialog = null
+            },
+
+            title = {
+                Text(
+                    text = "Detail Pengajuan",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+
+                    Text("Nama: ${item.nama}")
+                    Text("NIK: ${item.nik}")
+                    Text("Jabatan: ${item.jabatan}")
+                    Text("Kegiatan: ${item.kegiatan}")
+                    Text("Kategori: ${item.kategori}")
+                    Text("Tanggal: ${item.tanggal}")
+                    Text("Waktu: ${item.waktu}")
+                    Text("Status: ${statusLabel(item.status)}")
+                    Text("Koordinat: ${item.latitude}, ${item.longitude}")
+                    Text("Akurasi GPS: ${item.akurasi}")
+
+                    if (item.catatanAdmin.isNotBlank()) {
+                        Text("Catatan Admin: ${item.catatanAdmin}")
+                    }
+
+                    if (item.latitude.isNotBlank() &&
+                        item.longitude.isNotBlank()
+                    ) {
+
+                        TextButton(
+                            onClick = {
+                                val uri = Uri.parse(
+                                    "https://www.google.com/maps/search/?api=1&query=${item.latitude},${item.longitude}"
+                                )
+
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        uri
+                                    )
+                                )
+                            }
+                        ) {
+                            Icon(
+                                Icons.Default.LocationOn,
+                                contentDescription = null
+                            )
+
+                            Spacer(modifier = Modifier.width(5.dp))
+
+                            Text("Lihat lokasi di Google Maps")
+                        }
+                    }
+
+                    if (item.fotoPath.isNotBlank()) {
+
+                        TextButton(
+                            onClick = {
+                                val photoUrl = if (
+                                    item.fotoPath.startsWith("http")
+                                ) {
+                                    item.fotoPath
+                                } else {
+                                    VERIFIKASI_BASE_URL +
+                                            item.fotoPath.trimStart('/')
+                                }
+
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse(photoUrl)
+                                    )
+                                )
+                            }
+                        ) {
+                            Icon(
+                                Icons.Default.Image,
+                                contentDescription = null
+                            )
+
+                            Spacer(modifier = Modifier.width(5.dp))
+
+                            Text("Buka foto bukti")
+                        }
+                    }
+                }
+            },
+
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDetailDialog = null
+                    }
+                ) {
+                    Text("Tutup")
+                }
+            }
+        )
     }
 }
 
@@ -426,9 +1066,7 @@ private fun ValidasiSummaryCard(
                 modifier = Modifier.size(21.dp)
             )
 
-            Spacer(
-                modifier = Modifier.height(8.dp)
-            )
+            Spacer(modifier = Modifier.height(8.dp))
 
             Text(
                 text = value,
@@ -448,10 +1086,14 @@ private fun ValidasiSummaryCard(
 
 @Composable
 private fun ValidasiCard(
-    item: ValidasiDummy
+    item: ValidasiKegiatan,
+    onApprove: () -> Unit,
+    onReject: () -> Unit,
+    onDetail: () -> Unit,
+    isUpdating: Boolean
 ) {
 
-    val isWaiting = item.status == "Menunggu"
+    val isWaiting = item.status == "menunggu"
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -468,8 +1110,6 @@ private fun ValidasiCard(
             modifier = Modifier.padding(18.dp)
         ) {
 
-            // USER
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -484,7 +1124,6 @@ private fun ValidasiCard(
                     Box(
                         contentAlignment = Alignment.Center
                     ) {
-
                         Icon(
                             imageVector = Icons.Default.Person,
                             contentDescription = null,
@@ -494,9 +1133,7 @@ private fun ValidasiCard(
                     }
                 }
 
-                Spacer(
-                    modifier = Modifier.width(12.dp)
-                )
+                Spacer(modifier = Modifier.width(12.dp))
 
                 Column(
                     modifier = Modifier.weight(1f)
@@ -509,28 +1146,22 @@ private fun ValidasiCard(
                     )
 
                     Text(
-                        text = "Absensi Kegiatan",
+                        text = "${item.jabatan} • NIK ${item.nik}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
                 ValidasiStatusChip(
-                    status = item.status
+                    status = statusLabel(item.status)
                 )
             }
 
-            Spacer(
-                modifier = Modifier.height(16.dp)
-            )
+            Spacer(modifier = Modifier.height(16.dp))
 
             HorizontalDivider()
 
-            Spacer(
-                modifier = Modifier.height(12.dp)
-            )
-
-            // DETAIL
+            Spacer(modifier = Modifier.height(12.dp))
 
             ValidasiInfoRow(
                 icon = Icons.Default.Event,
@@ -539,9 +1170,15 @@ private fun ValidasiCard(
             )
 
             ValidasiInfoRow(
-                icon = Icons.Default.LocationOn,
-                label = "Lokasi",
-                value = item.lokasi
+                icon = Icons.Default.Event,
+                label = "Kategori",
+                value = item.kategori
+            )
+
+            ValidasiInfoRow(
+                icon = Icons.Default.Schedule,
+                label = "Tanggal",
+                value = item.tanggal
             )
 
             ValidasiInfoRow(
@@ -550,57 +1187,51 @@ private fun ValidasiCard(
                 value = item.waktu
             )
 
-            Spacer(
-                modifier = Modifier.height(14.dp)
-            )
-
-            Text(
-                text = "Bukti Foto",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-
-            Spacer(
-                modifier = Modifier.height(8.dp)
-            )
-
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(130.dp),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+            ValidasiInfoRow(
+                icon = Icons.Default.LocationOn,
+                label = "Koordinat",
+                value = if (
+                    item.latitude.isNotBlank() &&
+                    item.longitude.isNotBlank()
                 ) {
-
-                    Icon(
-                        imageVector = Icons.Default.Image,
-                        contentDescription = null,
-                        modifier = Modifier.size(34.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Spacer(
-                        modifier = Modifier.height(6.dp)
-                    )
-
-                    Text(
-                        text = "Foto Bukti Kegiatan",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    "${item.latitude}, ${item.longitude}"
+                } else {
+                    "-"
                 }
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedButton(
+                onClick = onDetail,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.VerifiedUser,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+
+                Spacer(modifier = Modifier.width(7.dp))
+
+                Text("Lihat Detail dan Bukti")
+            }
+
+            if (item.catatanAdmin.isNotBlank()) {
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = "Catatan Admin: ${item.catatanAdmin}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
             }
 
             if (isWaiting) {
 
-                Spacer(
-                    modifier = Modifier.height(16.dp)
-                )
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -608,8 +1239,9 @@ private fun ValidasiCard(
                 ) {
 
                     Button(
-                        onClick = {},
+                        onClick = onApprove,
                         modifier = Modifier.weight(1f),
+                        enabled = !isUpdating,
                         shape = RoundedCornerShape(11.dp)
                     ) {
 
@@ -619,16 +1251,15 @@ private fun ValidasiCard(
                             modifier = Modifier.size(18.dp)
                         )
 
-                        Spacer(
-                            modifier = Modifier.width(6.dp)
-                        )
+                        Spacer(modifier = Modifier.width(6.dp))
 
                         Text("Setujui")
                     }
 
                     OutlinedButton(
-                        onClick = {},
+                        onClick = onReject,
                         modifier = Modifier.weight(1f),
+                        enabled = !isUpdating,
                         shape = RoundedCornerShape(11.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = MaterialTheme.colorScheme.error
@@ -641,15 +1272,22 @@ private fun ValidasiCard(
                             modifier = Modifier.size(18.dp)
                         )
 
-                        Spacer(
-                            modifier = Modifier.width(6.dp)
-                        )
+                        Spacer(modifier = Modifier.width(6.dp))
 
                         Text("Tolak")
                     }
                 }
             }
         }
+    }
+}
+
+private fun statusLabel(status: String): String {
+    return when (status.lowercase()) {
+        "menunggu" -> "Menunggu"
+        "valid" -> "Disetujui"
+        "ditolak" -> "Ditolak"
+        else -> status
     }
 }
 
@@ -711,13 +1349,11 @@ private fun ValidasiInfoRow(
             modifier = Modifier.size(19.dp)
         )
 
-        Spacer(
-            modifier = Modifier.width(10.dp)
-        )
+        Spacer(modifier = Modifier.width(10.dp))
 
         Text(
             text = label,
-            modifier = Modifier.width(65.dp),
+            modifier = Modifier.width(75.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -756,9 +1392,7 @@ private fun EmptyValidasiState() {
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Spacer(
-                modifier = Modifier.height(10.dp)
-            )
+            Spacer(modifier = Modifier.height(10.dp))
 
             Text(
                 text = "Tidak ada pengajuan",
@@ -766,9 +1400,7 @@ private fun EmptyValidasiState() {
                 fontWeight = FontWeight.Bold
             )
 
-            Spacer(
-                modifier = Modifier.height(4.dp)
-            )
+            Spacer(modifier = Modifier.height(4.dp))
 
             Text(
                 text = "Belum ada data pada filter yang dipilih.",

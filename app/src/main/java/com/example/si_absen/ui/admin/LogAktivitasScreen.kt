@@ -1,3 +1,4 @@
+
 package com.example.si_absen.ui.admin
 
 import androidx.compose.foundation.background
@@ -13,49 +14,68 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-
-data class LogAktivitas(
-    val aktivitas: String,
-    val pengguna: String,
-    val waktu: String
-)
+import com.example.si_absen.ui.data.ApiService
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LogAktivitasScreen() {
 
-    val logList = remember {
-        listOf(
-            LogAktivitas(
-                aktivitas = "Menambah Pegawai",
-                pengguna = "Admin",
-                waktu = "11 Sep 2026 • 08:00"
-            ),
-            LogAktivitas(
-                aktivitas = "Mengubah Pengumuman",
-                pengguna = "Admin",
-                waktu = "11 Sep 2026 • 09:15"
-            ),
-            LogAktivitas(
-                aktivitas = "Validasi Absensi",
-                pengguna = "Admin",
-                waktu = "11 Sep 2026 • 10:20"
-            ),
-            LogAktivitas(
-                aktivitas = "Export Laporan PDF",
-                pengguna = "Admin",
-                waktu = "11 Sep 2026 • 11:30"
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var logList by remember {
+        mutableStateOf<List<ApiService.LogAktivitasApi>>(emptyList())
+    }
+
+    var totalData by remember {
+        mutableIntStateOf(0)
+    }
+
+    var isLoading by remember {
+        mutableStateOf(true)
+    }
+
+    var errorMessage by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    suspend fun muatLogAktivitas() {
+        isLoading = true
+        errorMessage = null
+
+        try {
+            val response = ApiService.getLogAktivitas(
+                context = context,
+                limit = 100
             )
-        )
+
+            logList = response.logAktivitas
+            totalData = response.totalData
+
+        } catch (e: Exception) {
+            errorMessage = e.message
+                ?: "Gagal mengambil log aktivitas."
+
+        } finally {
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        muatLogAktivitas()
     }
 
     Scaffold(
@@ -74,6 +94,21 @@ fun LogAktivitasScreen() {
                             text = "Riwayat aktivitas administrator",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            scope.launch {
+                                muatLogAktivitas()
+                            }
+                        },
+                        enabled = !isLoading
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Muat ulang"
                         )
                     }
                 }
@@ -134,7 +169,7 @@ fun LogAktivitasScreen() {
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(
-                                text = "Aktivitas Hari Ini",
+                                text = "Riwayat Aktivitas",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimary
@@ -143,7 +178,7 @@ fun LogAktivitasScreen() {
                             Spacer(modifier = Modifier.height(4.dp))
 
                             Text(
-                                text = "Aktivitas administrator yang tercatat hari ini",
+                                text = "Seluruh tindakan pengguna yang tercatat dalam sistem",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimary.copy(
                                     alpha = 0.8f
@@ -157,7 +192,7 @@ fun LogAktivitasScreen() {
                             horizontalAlignment = Alignment.End
                         ) {
                             Text(
-                                text = logList.size.toString(),
+                                text = totalData.toString(),
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimary
@@ -175,7 +210,7 @@ fun LogAktivitasScreen() {
                 }
             }
 
-            // DAFTAR
+            // JUDUL DAFTAR
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -191,7 +226,7 @@ fun LogAktivitasScreen() {
                         )
 
                         Text(
-                            text = "Catatan tindakan administrator",
+                            text = "Catatan tindakan yang tersimpan di database",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -202,7 +237,7 @@ fun LogAktivitasScreen() {
                         color = MaterialTheme.colorScheme.secondaryContainer
                     ) {
                         Text(
-                            text = "${logList.size} data",
+                            text = "$totalData data",
                             modifier = Modifier.padding(
                                 horizontal = 10.dp,
                                 vertical = 6.dp
@@ -215,13 +250,130 @@ fun LogAktivitasScreen() {
                 }
             }
 
-            items(
-                items = logList,
-                key = {
-                    "${it.aktivitas}-${it.waktu}"
+            // LOADING
+            if (isLoading) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 35.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            CircularProgressIndicator()
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Text(
+                                text = "Mengambil data aktivitas...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
-            ) { log ->
-                LogAktivitasCard(log)
+            }
+
+            // ERROR
+            if (!isLoading && errorMessage != null) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+                            Text(
+                                text = "Gagal Memuat Data",
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            Text(
+                                text = errorMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        muatLogAktivitas()
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = null
+                                )
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                Text("Coba Lagi")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // DATA LOG
+            if (!isLoading && errorMessage == null) {
+
+                if (logList.isEmpty()) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.History,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(45.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                Text(
+                                    text = "Belum Ada Aktivitas",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+
+                                Spacer(modifier = Modifier.height(5.dp))
+
+                                Text(
+                                    text = "Aktivitas yang tercatat di sistem akan muncul di sini.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    items(
+                        items = logList,
+                        key = { it.id }
+                    ) { log ->
+                        LogAktivitasCard(log)
+                    }
+                }
             }
 
             // INFORMASI
@@ -247,7 +399,7 @@ fun LogAktivitasScreen() {
                         Spacer(modifier = Modifier.width(10.dp))
 
                         Text(
-                            text = "Log aktivitas mencatat tindakan administrator seperti pengelolaan pegawai, validasi absensi, pengumuman, dan pembuatan laporan.",
+                            text = "Log aktivitas mencatat tindakan pengguna seperti pengelolaan pegawai, Dukuh, absensi, pengumuman, dan aktivitas administrasi lainnya. Data diambil langsung dari server.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -260,19 +412,28 @@ fun LogAktivitasScreen() {
 
 @Composable
 private fun LogAktivitasCard(
-    log: LogAktivitas
+    log: ApiService.LogAktivitasApi
 ) {
+
+    val aktivitas = log.aktivitas
+
     val (icon, kategori) = when {
-        log.aktivitas.contains("Pegawai", ignoreCase = true) ->
+        aktivitas.contains("Pegawai", ignoreCase = true) ->
             Icons.Default.Person to "Pegawai"
 
-        log.aktivitas.contains("Pengumuman", ignoreCase = true) ->
+        aktivitas.contains("Dukuh", ignoreCase = true) ->
+            Icons.Default.Person to "Dukuh"
+
+        aktivitas.contains("Pengumuman", ignoreCase = true) ->
             Icons.Default.Campaign to "Pengumuman"
 
-        log.aktivitas.contains("Absensi", ignoreCase = true) ->
+        aktivitas.contains("Absensi", ignoreCase = true) ||
+                aktivitas.contains("Presensi", ignoreCase = true) ||
+                aktivitas.contains("Validasi", ignoreCase = true) ->
             Icons.Default.CheckCircle to "Absensi"
 
-        log.aktivitas.contains("Export", ignoreCase = true) ->
+        aktivitas.contains("Laporan", ignoreCase = true) ||
+                aktivitas.contains("Export", ignoreCase = true) ->
             Icons.Default.Assessment to "Laporan"
 
         else ->
@@ -322,7 +483,7 @@ private fun LogAktivitasCard(
                     verticalAlignment = Alignment.Top
                 ) {
                     Text(
-                        text = log.aktivitas,
+                        text = aktivitas.ifBlank { "Aktivitas tanpa keterangan" },
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
@@ -362,7 +523,28 @@ private fun LogAktivitasCard(
                     Spacer(modifier = Modifier.width(5.dp))
 
                     Text(
-                        text = log.pengguna,
+                        text = buildString {
+                            append(log.namaLengkap.ifBlank { "Pengguna" })
+                            if (log.namaRole.isNotBlank()) {
+                                append(" • ")
+                                append(log.namaRole)
+                            }
+                            if (log.nik.isNotBlank()) {
+                                append(" (")
+                                append(log.nik)
+                                append(")")
+                            }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                if (!log.detail.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(7.dp))
+
+                    Text(
+                        text = log.detail,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -383,12 +565,32 @@ private fun LogAktivitasCard(
                     Spacer(modifier = Modifier.width(5.dp))
 
                     Text(
-                        text = log.waktu,
+                        text = formatWaktuLog(log.createdAt),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
+    }
+}
+
+private fun formatWaktuLog(waktu: String): String {
+    return try {
+        val inputFormat = SimpleDateFormat(
+            "yyyy-MM-dd HH:mm:ss",
+            Locale("id", "ID")
+        )
+
+        val outputFormat = SimpleDateFormat(
+            "dd MMM yyyy • HH:mm",
+            Locale("id", "ID")
+        )
+
+        val date = inputFormat.parse(waktu)
+        if (date != null) outputFormat.format(date) else waktu
+
+    } catch (e: Exception) {
+        waktu
     }
 }

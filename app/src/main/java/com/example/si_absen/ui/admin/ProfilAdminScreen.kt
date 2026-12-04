@@ -1,460 +1,627 @@
-package com.example.si_absen.ui.admin
 
-import androidx.compose.foundation.background
+package com.example.siabsen.ui.admin
+
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavHostController
+import com.example.si_absen.data.SessionManager
+import com.example.si_absen.ui.data.ApiService
+import com.example.si_absen.ui.navigation.Screen
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfilAdminScreen() {
+fun ProfilAdminScreen(navController: NavHostController) {
+
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
+    var isLoading by remember { mutableStateOf(false) }
+    var isLoggingOut by remember { mutableStateOf(false) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf("") }
+    var refreshKey by remember { mutableIntStateOf(0) }
+
+    var namaAdmin by remember {
+        mutableStateOf(
+            SessionManager.getNama(context).ifBlank {
+                "Administrator"
+            }
+        )
+    }
+
+    var nikAdmin by remember {
+        mutableStateOf(
+            SessionManager.getNik(context).ifBlank {
+                "-"
+            }
+        )
+    }
+
+    var userId by remember {
+        mutableStateOf(
+            SessionManager.getUserId(context).ifBlank {
+                "-"
+            }
+        )
+    }
+
+    // =============================================
+    // AMBIL DATA PROFIL ADMIN
+    // =============================================
+
+    LaunchedEffect(refreshKey) {
+
+        isLoading = true
+        errorMessage = ""
+
+        try {
+            val response = ApiService.getDashboardAdmin(context)
+
+            namaAdmin = response.namaLengkap.ifBlank {
+                namaAdmin
+            }
+
+            nikAdmin = response.nik.ifBlank {
+                nikAdmin
+            }
+
+            userId = response.userId.ifBlank {
+                userId
+            }
+
+        } catch (e: Exception) {
+
+            errorMessage = e.message
+                ?: "Terjadi kesalahan saat mengambil profil."
+
+        } finally {
+            isLoading = false
+        }
+    }
+
+    // =============================================
+    // KEMBALI KE LOGIN
+    // =============================================
+
+    fun kembaliKeLogin() {
+
+        navController.navigate(Screen.Login.route) {
+            popUpTo(0) {
+                inclusive = true
+            }
+            launchSingleTop = true
+        }
+    }
+
+    // =============================================
+    // PROSES LOGOUT
+    // =============================================
+
+    suspend fun prosesLogout() {
+
+        if (isLoggingOut) return
+
+        isLoggingOut = true
+
+        try {
+            val response = ApiService.logout(context)
+
+            if (response.success) {
+
+                SessionManager.clearSession(context)
+
+                Toast.makeText(
+                    context,
+                    "Berhasil keluar dari akun.",
+                    Toast.LENGTH_SHORT
+                ).show()
+
+                kembaliKeLogin()
+
+            } else {
+
+                Toast.makeText(
+                    context,
+                    response.message.ifBlank {
+                        "Logout gagal."
+                    },
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+
+        } catch (e: Exception) {
+
+            Toast.makeText(
+                context,
+                e.message ?: "Terjadi kesalahan saat logout.",
+                Toast.LENGTH_LONG
+            ).show()
+
+        } finally {
+            isLoggingOut = false
+        }
+    }
+
+    // =============================================
+    // TAMPILAN UTAMA
+    // =============================================
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-
         topBar = {
+
             TopAppBar(
                 title = {
-                    Column {
+                    Text(
+                        text = "Profil Admin",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
 
-                        Text(
-                            text = "Profil Admin",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                navigationIcon = {
+                    IconButton(
+                        onClick = {
+                            navController.popBackStack()
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Kembali"
                         )
+                    }
+                },
 
-                        Text(
-                            text = "Informasi akun administrator",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                actions = {
+                    IconButton(
+                        onClick = {
+                            refreshKey++
+                        },
+                        enabled = !isLoading
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Muat ulang"
                         )
                     }
                 }
             )
         }
+
     ) { paddingValues ->
 
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(paddingValues),
+                .padding(paddingValues)
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
 
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 12.dp,
-                bottom = 24.dp
-            ),
-
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
 
-            // PROFILE
+            // =========================================
+            // FOTO DAN IDENTITAS ADMIN
+            // =========================================
 
-            item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp)
+            ) {
 
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primary
-                    )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
 
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                    Surface(
+                        modifier = Modifier.size(90.dp),
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceVariant
                     ) {
 
-                        Surface(
-                            modifier = Modifier.size(82.dp),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.onPrimary.copy(
-                                alpha = 0.14f
-                            )
-                        ) {
-
-                            Box(
-                                contentAlignment = Alignment.Center
-                            ) {
-
-                                Surface(
-                                    modifier = Modifier.size(62.dp),
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.surface
-                                ) {
-
-                                    Box(
-                                        contentAlignment = Alignment.Center
-                                    ) {
-
-                                        Icon(
-                                            imageVector = Icons.Default.AdminPanelSettings,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(36.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Spacer(
-                            modifier = Modifier.height(16.dp)
-                        )
-
-                        Text(
-                            text = "Administrator",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-
-                        Spacer(
-                            modifier = Modifier.height(4.dp)
-                        )
-
-                        Text(
-                            text = "Kalurahan Purwobinangun",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimary.copy(
-                                alpha = 0.82f
-                            )
-                        )
-
-                        Spacer(
-                            modifier = Modifier.height(12.dp)
-                        )
-
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.onPrimary.copy(
-                                alpha = 0.14f
-                            )
-                        ) {
-
-                            Row(
-                                modifier = Modifier.padding(
-                                    horizontal = 12.dp,
-                                    vertical = 7.dp
-                                ),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-
-                                Icon(
-                                    imageVector = Icons.Default.VerifiedUser,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-
-                                Spacer(
-                                    modifier = Modifier.width(6.dp)
-                                )
-
-                                Text(
-                                    text = "Administrator Aktif",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // INFORMASI AKUN
-
-            item {
-
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ),
-                    elevation = CardDefaults.cardElevation(
-                        defaultElevation = 1.dp
-                    )
-                ) {
-
-                    Column(
-                        modifier = Modifier.padding(18.dp)
-                    ) {
-
-                        SectionHeaderAdmin(
-                            icon = Icons.Default.Security,
-                            title = "Informasi Akun",
-                            description = "Detail akun administrator"
-                        )
-
-                        Spacer(
-                            modifier = Modifier.height(14.dp)
-                        )
-
-                        ProfileInfoRow(
-                            icon = Icons.Default.Badge,
-                            label = "NIP",
-                            value = "ADM001"
-                        )
-
-                        ProfileInfoRow(
-                            icon = Icons.Default.Email,
-                            label = "Email",
-                            value = "admin@purwobinangun.id"
-                        )
-
-                        ProfileInfoRow(
-                            icon = Icons.Default.AdminPanelSettings,
-                            label = "Role",
-                            value = "Administrator"
-                        )
-
-                        ProfileStatusRow()
-                    }
-                }
-            }
-
-            // KEAMANAN
-
-            item {
-
-                Text(
-                    text = "Keamanan Akun",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            item {
-
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ),
-                    elevation = CardDefaults.cardElevation(
-                        defaultElevation = 1.dp
-                    )
-                ) {
-
-                    Column(
-                        modifier = Modifier.padding(16.dp)
-                    ) {
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-
-                            Box(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-
-                            Spacer(
-                                modifier = Modifier.width(12.dp)
-                            )
-
-                            Column(
-                                modifier = Modifier.weight(1f)
-                            ) {
-
-                                Text(
-                                    text = "Password",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-
-                                Text(
-                                    text = "Perbarui password secara berkala",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        Spacer(
-                            modifier = Modifier.height(14.dp)
-                        )
-
-                        Button(
-                            onClick = {},
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
+                        Box(
+                            contentAlignment = Alignment.Center
                         ) {
 
                             Icon(
-                                imageVector = Icons.Default.Lock,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-
-                            Spacer(
-                                modifier = Modifier.width(8.dp)
-                            )
-
-                            Text(
-                                text = "Ubah Password",
-                                fontWeight = FontWeight.SemiBold
+                                imageVector = Icons.Default.AdminPanelSettings,
+                                contentDescription = "Admin",
+                                modifier = Modifier.size(48.dp)
                             )
                         }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Text(
+                        text = namaAdmin,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+
+                        Text(
+                            text = "Administrator",
+                            modifier = Modifier.padding(
+                                horizontal = 14.dp,
+                                vertical = 6.dp
+                            ),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }
 
-            // LOGOUT
+            Spacer(modifier = Modifier.height(20.dp))
 
-            item {
+            // =========================================
+            // INFORMASI AKUN
+            // =========================================
 
-                OutlinedButton(
-                    onClick = {},
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    )
+            SectionHeaderAdmin(
+                title = "Informasi Akun",
+                subtitle = "Informasi identitas administrator"
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+
+                Column(
+                    modifier = Modifier.padding(16.dp)
                 ) {
 
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Logout,
-                        contentDescription = null
+                    ProfileInfoRow(
+                        icon = Icons.Default.Person,
+                        label = "Nama Lengkap",
+                        value = namaAdmin
                     )
 
-                    Spacer(
-                        modifier = Modifier.width(8.dp)
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 12.dp)
                     )
 
-                    Text(
-                        text = "Logout",
-                        fontWeight = FontWeight.SemiBold
+                    ProfileInfoRow(
+                        icon = Icons.Default.Badge,
+                        label = "NIK",
+                        value = nikAdmin
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+
+                    ProfileInfoRow(
+                        icon = Icons.Default.AdminPanelSettings,
+                        label = "ID Pengguna",
+                        value = userId
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+
+                    ProfileInfoRow(
+                        icon = Icons.Default.Security,
+                        label = "Hak Akses",
+                        value = "Administrator"
                     )
                 }
             }
 
-            item {
+            // =========================================
+            // STATUS DATA
+            // =========================================
+
+            if (isLoading) {
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                CircularProgressIndicator(
+                    modifier = Modifier.size(28.dp)
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "SI ABSEN • Versi 1.0.0",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp),
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "Memuat informasi profil...",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
+                    fontSize = 12.sp
                 )
             }
-        }
-    }
-}
 
-@Composable
-private fun SectionHeaderAdmin(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    description: String
-) {
+            if (errorMessage.isNotBlank()) {
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+                Spacer(modifier = Modifier.height(12.dp))
 
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(
-                    MaterialTheme.colorScheme.primaryContainer
-                ),
-            contentAlignment = Alignment.Center
-        ) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
 
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(21.dp)
+                    Text(
+                        text = errorMessage,
+                        modifier = Modifier.padding(14.dp),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // =========================================
+            // KEAMANAN SESI
+            // =========================================
+
+            SectionHeaderAdmin(
+                title = "Keamanan Sesi",
+                subtitle = "Informasi keamanan akun administrator"
             )
-        }
 
-        Spacer(
-            modifier = Modifier.width(12.dp)
-        )
+            Spacer(modifier = Modifier.height(10.dp))
 
-        Column {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+
+                Column(
+                    modifier = Modifier.padding(16.dp)
+                ) {
+
+                    ProfileStatusRow(
+                        label = "Status Akun",
+                        value = "Aktif"
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+
+                    ProfileStatusRow(
+                        label = "Status Sesi",
+                        value = "Terhubung"
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+
+                    ProfileInfoRow(
+                        icon = Icons.Default.Security,
+                        label = "Batas Perangkat",
+                        value = "Maksimal 2 perangkat"
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // =========================================
+            // TOMBOL LOGOUT
+            // =========================================
+
+            Button(
+                onClick = {
+                    showLogoutDialog = true
+                },
+
+                enabled = !isLoggingOut,
+
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+
+                shape = RoundedCornerShape(14.dp)
+            ) {
+
+                if (isLoggingOut) {
+
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp
+                    )
+
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    Text("Sedang Keluar...")
+
+                } else {
+
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Logout,
+                        contentDescription = "Logout"
+                    )
+
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    Text(
+                        text = "Keluar Akun",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(28.dp))
 
             Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
+                text = "SI ABSEN",
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
             )
 
+            Spacer(modifier = Modifier.height(4.dp))
+
             Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
+                text = "Sistem Informasi Absensi • Versi 1.0.0",
+                fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+
+    // =============================================
+    // DIALOG KONFIRMASI LOGOUT
+    // =============================================
+
+    if (showLogoutDialog) {
+
+        AlertDialog(
+
+            onDismissRequest = {
+                if (!isLoggingOut) {
+                    showLogoutDialog = false
+                }
+            },
+
+            icon = {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Logout,
+                    contentDescription = null
+                )
+            },
+
+            title = {
+                Text(
+                    text = "Keluar dari Akun?",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+
+            text = {
+                Text(
+                    text = "Apakah Anda yakin ingin keluar dari akun administrator?"
+                )
+            },
+
+            confirmButton = {
+
+                Button(
+                    onClick = {
+
+                        showLogoutDialog = false
+
+                        coroutineScope.launch {
+                            prosesLogout()
+                        }
+                    },
+
+                    enabled = !isLoggingOut
+                ) {
+                    Text("Ya, Keluar")
+                }
+            },
+
+            dismissButton = {
+
+                TextButton(
+                    onClick = {
+                        showLogoutDialog = false
+                    },
+
+                    enabled = !isLoggingOut
+                ) {
+                    Text("Batal")
+                }
+            },
+
+            shape = RoundedCornerShape(18.dp)
+        )
     }
 }
 
+// =============================================
+// KOMPONEN HEADER BAGIAN
+// =============================================
+
+@Composable
+private fun SectionHeaderAdmin(
+    title: String,
+    subtitle: String
+) {
+
+    Column(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+
+        Text(
+            text = title,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold
+        )
+
+        Spacer(modifier = Modifier.height(3.dp))
+
+        Text(
+            text = subtitle,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+// =============================================
+// KOMPONEN INFORMASI PROFIL
+// =============================================
+
 @Composable
 private fun ProfileInfoRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     value: String
 ) {
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
 
         Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
+            painter = rememberVectorPainter(image = icon),
+            contentDescription = label,
+            modifier = Modifier.size(22.dp),
+            tint = LocalContentColor.current
         )
 
-        Spacer(
-            modifier = Modifier.width(14.dp)
-        )
+        Spacer(modifier = Modifier.width(12.dp))
 
         Column(
             modifier = Modifier.weight(1f)
@@ -462,74 +629,47 @@ private fun ProfileInfoRow(
 
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Spacer(
-                modifier = Modifier.height(2.dp)
-            )
+            Spacer(modifier = Modifier.height(3.dp))
 
             Text(
                 text = value,
-                style = MaterialTheme.typography.bodyMedium,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Medium
             )
         }
     }
 }
 
+// =============================================
+// KOMPONEN STATUS PROFIL
+// =============================================
+
 @Composable
-private fun ProfileStatusRow() {
+private fun ProfileStatusRow(
+    label: String,
+    value: String
+) {
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
 
-        Icon(
-            imageVector = Icons.Default.VerifiedUser,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Spacer(
-            modifier = Modifier.width(14.dp)
+        Text(
+            text = value,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold
         )
-
-        Column(
-            modifier = Modifier.weight(1f)
-        ) {
-
-            Text(
-                text = "Status",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(
-                modifier = Modifier.height(3.dp)
-            )
-
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.primaryContainer
-            ) {
-
-                Text(
-                    text = "Aktif",
-                    modifier = Modifier.padding(
-                        horizontal = 10.dp,
-                        vertical = 5.dp
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-        }
     }
 }

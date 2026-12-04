@@ -1,4 +1,4 @@
-package com.example.si_absen.ui.pegawai
+package com.example.siabsen.ui.Pegawai
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -9,10 +9,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Timelapse
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,31 +35,31 @@ fun PanduanScreen() {
     val panduanList = listOf(
         PanduanItem(
             judul = "Absen Masuk",
-            deskripsi = "Lakukan Absen Masuk sebelum memulai pekerjaan sesuai dengan jam kerja yang telah ditentukan."
+            deskripsi = "Lakukan Absen Masuk mulai pukul 08.00 WIB. Absensi masuk hanya dapat dilakukan setelah waktu absensi dibuka oleh sistem."
         ),
         PanduanItem(
             judul = "Pastikan Lokasi Aktif",
-            deskripsi = "Aktifkan GPS dan pastikan posisi Anda berada dalam radius absensi Kalurahan."
+            deskripsi = "Aktifkan GPS dan izinkan aplikasi mengakses lokasi perangkat. Pastikan posisi Anda berada dalam radius lokasi absensi yang telah ditentukan."
         ),
         PanduanItem(
             judul = "Ambil Foto Absensi",
-            deskripsi = "Pastikan kamera dapat digunakan dan ambil foto sesuai ketentuan saat melakukan absensi."
+            deskripsi = "Gunakan kamera melalui aplikasi untuk mengambil foto dokumentasi. Pastikan wajah dan objek foto terlihat jelas serta tidak terhalang."
         ),
         PanduanItem(
             judul = "Absen Kegiatan",
-            deskripsi = "Gunakan Absen Kegiatan ketika melaksanakan tugas atau kegiatan di luar aktivitas kerja rutin."
+            deskripsi = "Gunakan fitur Absen Kegiatan ketika melaksanakan tugas atau kegiatan di luar aktivitas kerja rutin. Pilih kategori kegiatan dan isi nama serta keterangannya dengan benar."
         ),
         PanduanItem(
             judul = "Absen Pulang",
-            deskripsi = "Lakukan Absen Pulang setelah pekerjaan selesai agar waktu kepulangan tercatat pada sistem."
+            deskripsi = "Lakukan Absen Pulang setelah pekerjaan selesai agar waktu kepulangan tercatat dalam sistem."
         ),
         PanduanItem(
-            judul = "Periksa Riwayat",
-            deskripsi = "Periksa riwayat absensi secara berkala untuk memastikan seluruh data kehadiran telah tercatat."
+            judul = "Periksa Riwayat Absensi",
+            deskripsi = "Periksa riwayat absensi secara berkala untuk memastikan data Absen Masuk, Absen Pulang, dan Absen Kegiatan telah tercatat."
         ),
         PanduanItem(
-            judul = "Pantau Rekap Kehadiran",
-            deskripsi = "Gunakan rekap kehadiran untuk melihat ringkasan kehadiran dan status absensi."
+            judul = "Periksa Notifikasi",
+            deskripsi = "Periksa halaman Notifikasi untuk mengetahui informasi absensi, pengingat, pengumuman, dan pemberitahuan terbaru dari Kalurahan."
         )
     )
 
@@ -65,8 +67,8 @@ fun PanduanScreen() {
         Icons.Default.CheckCircle,
         Icons.Default.LocationOn,
         Icons.Default.CameraAlt,
-        Icons.Default.Timelapse,
-        Icons.Default.CheckCircle,
+        Icons.Default.Event,
+        Icons.Default.Schedule,
         Icons.AutoMirrored.Filled.MenuBook,
         Icons.Default.Notifications
     )
@@ -118,11 +120,9 @@ fun PanduanScreen() {
                     Column(
                         modifier = Modifier.padding(20.dp)
                     ) {
-
                         Row(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
@@ -142,11 +142,11 @@ fun PanduanScreen() {
                                 )
                             }
 
-                            Spacer(
-                                modifier = Modifier.width(14.dp)
-                            )
+                            Spacer(modifier = Modifier.width(14.dp))
 
-                            Column {
+                            Column(
+                                modifier = Modifier.weight(1f)
+                            ) {
                                 Text(
                                     text = "Panduan SI ABSEN",
                                     color = MaterialTheme.colorScheme.onPrimary,
@@ -154,12 +154,10 @@ fun PanduanScreen() {
                                     fontWeight = FontWeight.Bold
                                 )
 
-                                Spacer(
-                                    modifier = Modifier.height(3.dp)
-                                )
+                                Spacer(modifier = Modifier.height(3.dp))
 
                                 Text(
-                                    text = "Panduan penggunaan aplikasi bagi pegawai",
+                                    text = "Panduan penggunaan aplikasi bagi Pegawai",
                                     color = MaterialTheme.colorScheme.onPrimary.copy(
                                         alpha = 0.8f
                                     ),
@@ -168,9 +166,7 @@ fun PanduanScreen() {
                             }
                         }
 
-                        Spacer(
-                            modifier = Modifier.height(16.dp)
-                        )
+                        Spacer(modifier = Modifier.height(16.dp))
 
                         HorizontalDivider(
                             color = MaterialTheme.colorScheme.onPrimary.copy(
@@ -178,12 +174,10 @@ fun PanduanScreen() {
                             )
                         )
 
-                        Spacer(
-                            modifier = Modifier.height(14.dp)
-                        )
+                        Spacer(modifier = Modifier.height(14.dp))
 
                         Text(
-                            text = "Ikuti setiap langkah agar proses absensi berjalan lancar dan data kehadiran tercatat dengan benar.",
+                            text = "Ikuti setiap langkah penggunaan agar proses absensi berjalan lancar dan data kehadiran tercatat dengan benar.",
                             color = MaterialTheme.colorScheme.onPrimary.copy(
                                 alpha = 0.9f
                             ),
@@ -206,7 +200,7 @@ fun PanduanScreen() {
                 )
             }
 
-            // LANGKAH
+            // DAFTAR PANDUAN
             itemsIndexed(
                 items = panduanList
             ) { index, item ->
@@ -229,15 +223,12 @@ fun PanduanScreen() {
                         containerColor = MaterialTheme.colorScheme.primaryContainer
                     )
                 ) {
-
                     Column(
                         modifier = Modifier.padding(16.dp)
                     ) {
-
                         Row(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-
                             Icon(
                                 imageVector = Icons.Default.Security,
                                 contentDescription = null,
@@ -245,9 +236,7 @@ fun PanduanScreen() {
                                 modifier = Modifier.size(22.dp)
                             )
 
-                            Spacer(
-                                modifier = Modifier.width(10.dp)
-                            )
+                            Spacer(modifier = Modifier.width(10.dp))
 
                             Text(
                                 text = "Tips Sebelum Absensi",
@@ -257,12 +246,14 @@ fun PanduanScreen() {
                             )
                         }
 
-                        Spacer(
-                            modifier = Modifier.height(10.dp)
-                        )
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         PanduanTipsRow(
                             text = "Pastikan GPS perangkat sudah aktif."
+                        )
+
+                        PanduanTipsRow(
+                            text = "Pastikan izin lokasi dan kamera sudah diberikan."
                         )
 
                         PanduanTipsRow(
@@ -270,11 +261,11 @@ fun PanduanScreen() {
                         )
 
                         PanduanTipsRow(
-                            text = "Pastikan kamera dapat digunakan."
+                            text = "Pastikan koneksi internet tersedia saat melakukan sinkronisasi data."
                         )
 
                         PanduanTipsRow(
-                            text = "Pastikan koneksi internet tersedia."
+                            text = "Periksa kembali data sebelum mengirimkan absensi."
                         )
                     }
                 }
@@ -289,12 +280,10 @@ fun PanduanScreen() {
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
                     )
                 ) {
-
                     Row(
                         modifier = Modifier.padding(16.dp),
                         verticalAlignment = Alignment.Top
                     ) {
-
                         Icon(
                             imageVector = Icons.Default.Notifications,
                             contentDescription = null,
@@ -302,9 +291,7 @@ fun PanduanScreen() {
                             modifier = Modifier.size(22.dp)
                         )
 
-                        Spacer(
-                            modifier = Modifier.width(12.dp)
-                        )
+                        Spacer(modifier = Modifier.width(12.dp))
 
                         Column {
                             Text(
@@ -313,12 +300,10 @@ fun PanduanScreen() {
                                 fontWeight = FontWeight.Bold
                             )
 
-                            Spacer(
-                                modifier = Modifier.height(6.dp)
-                            )
+                            Spacer(modifier = Modifier.height(6.dp))
 
                             Text(
-                                text = "Keterlambatan, absensi di luar radius, dan data absensi yang tidak sesuai ketentuan akan tercatat pada sistem dan dapat memengaruhi rekap kehadiran.",
+                                text = "Pastikan seluruh data absensi yang dikirimkan sudah sesuai. Data kehadiran, waktu, foto, dan lokasi akan disimpan dalam sistem untuk keperluan pemantauan serta rekapitulasi absensi.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -336,7 +321,6 @@ private fun PanduanCard(
     item: PanduanItem,
     icon: androidx.compose.ui.graphics.vector.ImageVector
 ) {
-
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -347,12 +331,10 @@ private fun PanduanCard(
             defaultElevation = 1.dp
         )
     ) {
-
         Row(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.Top
         ) {
-
             Box(
                 modifier = Modifier
                     .size(44.dp)
@@ -362,7 +344,6 @@ private fun PanduanCard(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-
                 Text(
                     text = nomor.toString(),
                     style = MaterialTheme.typography.titleMedium,
@@ -371,18 +352,14 @@ private fun PanduanCard(
                 )
             }
 
-            Spacer(
-                modifier = Modifier.width(12.dp)
-            )
+            Spacer(modifier = Modifier.width(12.dp))
 
             Column(
                 modifier = Modifier.weight(1f)
             ) {
-
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
@@ -390,9 +367,7 @@ private fun PanduanCard(
                         modifier = Modifier.size(19.dp)
                     )
 
-                    Spacer(
-                        modifier = Modifier.width(7.dp)
-                    )
+                    Spacer(modifier = Modifier.width(7.dp))
 
                     Text(
                         text = item.judul,
@@ -401,9 +376,7 @@ private fun PanduanCard(
                     )
                 }
 
-                Spacer(
-                    modifier = Modifier.height(6.dp)
-                )
+                Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
                     text = item.deskripsi,
@@ -419,14 +392,12 @@ private fun PanduanCard(
 private fun PanduanTipsRow(
     text: String
 ) {
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.Top
     ) {
-
         Icon(
             imageVector = Icons.Default.CheckCircle,
             contentDescription = null,
@@ -434,9 +405,7 @@ private fun PanduanTipsRow(
             modifier = Modifier.size(17.dp)
         )
 
-        Spacer(
-            modifier = Modifier.width(8.dp)
-        )
+        Spacer(modifier = Modifier.width(8.dp))
 
         Text(
             text = text,

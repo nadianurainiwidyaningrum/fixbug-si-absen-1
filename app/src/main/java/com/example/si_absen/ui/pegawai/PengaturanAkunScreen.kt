@@ -1,15 +1,16 @@
-package com.example.si_absen.ui.pegawai
+package com.example.siabsen.ui.Pegawai
 
+
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
@@ -21,16 +22,41 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavHostController
+import com.example.si_absen.data.SessionManager
+import com.example.si_absen.ui.data.ApiService
+import com.example.si_absen.ui.navigation.Screen
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PengaturanAkunScreen() {
+fun PengaturanAkunScreen(
+    navController: NavHostController
+) {
+    val context = LocalContext.current
+    val colorScheme = MaterialTheme.colorScheme
+    val coroutineScope = rememberCoroutineScope()
 
     var showLogoutDialog by remember {
         mutableStateOf(false)
     }
 
-    val colorScheme = MaterialTheme.colorScheme
+    var isLoggingOut by remember {
+        mutableStateOf(false)
+    }
+
+    val namaPegawai = SessionManager.getNama(context)
+        .ifBlank { "Pegawai" }
+
+    val nikPegawai = SessionManager.getNik(context)
+        .ifBlank { "-" }
+
+    val rolePegawai = SessionManager.getRole(context)
+        .ifBlank { "Pegawai" }
+        .replaceFirstChar { it.uppercase() }
+
+    val isLoggedIn = SessionManager.isLoggedIn(context)
 
     Scaffold(
         containerColor = colorScheme.background,
@@ -80,7 +106,6 @@ fun PengaturanAkunScreen() {
                     modifier = Modifier.padding(20.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-
                     Box(
                         modifier = Modifier
                             .size(50.dp)
@@ -141,7 +166,6 @@ fun PengaturanAkunScreen() {
                     modifier = Modifier.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-
                     Box(
                         modifier = Modifier
                             .size(52.dp)
@@ -163,19 +187,19 @@ fun PengaturanAkunScreen() {
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
-                            text = "Nadia Nuraini",
+                            text = namaPegawai,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
 
                         Text(
-                            text = "Staff Administrasi",
+                            text = "NIK: $nikPegawai",
                             style = MaterialTheme.typography.bodySmall,
                             color = colorScheme.onSurfaceVariant
                         )
 
                         Text(
-                            text = "NIK: 340101",
+                            text = "Role: $rolePegawai",
                             style = MaterialTheme.typography.labelSmall,
                             color = colorScheme.onSurfaceVariant
                         )
@@ -202,7 +226,7 @@ fun PengaturanAkunScreen() {
                             Spacer(modifier = Modifier.width(4.dp))
 
                             Text(
-                                text = "Aktif",
+                                text = if (isLoggedIn) "Aktif" else "Tidak login",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = colorScheme.primary
@@ -233,7 +257,6 @@ fun PengaturanAkunScreen() {
                 Column(
                     modifier = Modifier.padding(16.dp)
                 ) {
-
                     Row(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -245,7 +268,7 @@ fun PengaturanAkunScreen() {
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Lock,
+                                imageVector = Icons.Default.Shield,
                                 contentDescription = null,
                                 tint = colorScheme.primary
                             )
@@ -257,42 +280,33 @@ fun PengaturanAkunScreen() {
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(
-                                text = "Password",
+                                text = "Perlindungan Akun",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
 
                             Text(
-                                text = "Lindungi akun dengan password yang aman.",
+                                text = "Akun dikelola oleh admin SI ABSEN.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                    Button(
-                        onClick = {
-                            // navigasi ubah password
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = null
-                        )
+                    HorizontalDivider(
+                        color = colorScheme.outlineVariant
+                    )
 
-                        Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                        Text(
-                            text = "Ubah Password",
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    Text(
+                        text = "Password akun diberikan dan dikelola oleh admin. " +
+                                "Hubungi admin apabila mengalami kendala saat login.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant
+                    )
                 }
             }
 
@@ -329,7 +343,9 @@ fun PengaturanAkunScreen() {
                         Spacer(modifier = Modifier.height(5.dp))
 
                         Text(
-                            text = "Jangan membagikan NIK dan password kepada orang lain. Gunakan password yang kuat untuk menjaga keamanan akun.",
+                            text = "Jangan membagikan NIK dan password kepada " +
+                                    "orang lain. Gunakan password yang aman dan " +
+                                    "pastikan perangkat yang digunakan tetap terjaga.",
                             style = MaterialTheme.typography.bodySmall,
                             color = colorScheme.onPrimaryContainer
                         )
@@ -352,7 +368,6 @@ fun PengaturanAkunScreen() {
                 Column(
                     modifier = Modifier.padding(16.dp)
                 ) {
-
                     Row(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -375,17 +390,17 @@ fun PengaturanAkunScreen() {
 
                     AccountInfoRow(
                         label = "Role",
-                        value = "Pegawai"
+                        value = rolePegawai
                     )
 
                     AccountInfoRow(
-                        label = "Status akun",
-                        value = "Aktif"
+                        label = "Status login",
+                        value = if (isLoggedIn) "Sedang login" else "Tidak login"
                     )
 
                     AccountInfoRow(
-                        label = "Status sesi",
-                        value = "Sedang login"
+                        label = "Perangkat",
+                        value = "Perangkat ini"
                     )
                 }
             }
@@ -412,7 +427,7 @@ fun PengaturanAkunScreen() {
 
                     Column {
                         Text(
-                            text = "Keamanan Akun",
+                            text = "Informasi Akun",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -420,7 +435,9 @@ fun PengaturanAkunScreen() {
                         Spacer(modifier = Modifier.height(5.dp))
 
                         Text(
-                            text = "Pastikan perangkat yang digunakan adalah perangkat pribadi dan jangan memberikan akses akun kepada orang lain.",
+                            text = "Pastikan informasi akun selalu sesuai. " +
+                                    "Jika terdapat kesalahan pada data diri, " +
+                                    "silakan hubungi admin untuk mendapatkan bantuan.",
                             style = MaterialTheme.typography.bodySmall,
                             color = colorScheme.onSurfaceVariant
                         )
@@ -434,6 +451,7 @@ fun PengaturanAkunScreen() {
                 onClick = {
                     showLogoutDialog = true
                 },
+                enabled = !isLoggingOut,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
@@ -459,12 +477,14 @@ fun PengaturanAkunScreen() {
         }
     }
 
-    // DIALOG
+    // DIALOG LOGOUT
 
     if (showLogoutDialog) {
         AlertDialog(
             onDismissRequest = {
-                showLogoutDialog = false
+                if (!isLoggingOut) {
+                    showLogoutDialog = false
+                }
             },
             icon = {
                 Icon(
@@ -475,32 +495,106 @@ fun PengaturanAkunScreen() {
             },
             title = {
                 Text(
-                    text = "Keluar dari Akun?"
+                    text = if (isLoggingOut) {
+                        "Sedang Logout..."
+                    } else {
+                        "Keluar dari Akun?"
+                    }
                 )
             },
             text = {
-                Text(
-                    text = "Anda akan keluar dari akun SI ABSEN pada perangkat ini. Pastikan data absensi sudah tersimpan."
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = if (isLoggingOut) {
+                            "Sedang mengakhiri sesi akun pada perangkat ini. Mohon tunggu."
+                        } else {
+                            "Anda akan keluar dari akun SI ABSEN pada perangkat ini. " +
+                                    "Sesi login juga akan dicabut dari server."
+                        }
+                    )
+
+                    if (isLoggingOut) {
+                        Spacer(modifier = Modifier.height(18.dp))
+
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(30.dp),
+                            strokeWidth = 3.dp
+                        )
+                    }
+                }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        showLogoutDialog = false
-                        // hapus session dan navigasi ke login
+                        if (!isLoggingOut) {
+                            isLoggingOut = true
+
+                            coroutineScope.launch {
+                                var serverLogoutBerhasil = false
+
+                                try {
+                                    // Cabut token dari server
+                                    val response = ApiService.logout(context)
+
+                                    serverLogoutBerhasil = response.success
+
+                                } catch (e: Exception) {
+                                    serverLogoutBerhasil = false
+                                } finally {
+                                    // Tetap hapus sesi lokal
+                                    SessionManager.clearSession(context)
+
+                                    showLogoutDialog = false
+                                    isLoggingOut = false
+
+                                    // Beri informasi jika server gagal dihubungi
+                                    if (!serverLogoutBerhasil) {
+                                        Toast.makeText(
+                                            context,
+                                            "Logout lokal berhasil, tetapi token server belum berhasil dicabut.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+
+                                    // Kembali ke halaman login
+                                    navController.navigate(Screen.Login.route) {
+                                        popUpTo(0) {
+                                            inclusive = true
+                                        }
+                                        launchSingleTop = true
+                                    }
+                                }
+                            }
+                        }
                     },
+                    enabled = !isLoggingOut,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colorScheme.error
                     )
                 ) {
-                    Text("Logout")
+                    if (isLoggingOut) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = colorScheme.onError,
+                            strokeWidth = 2.dp
+                        )
+
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+
+                    Text(
+                        if (isLoggingOut) "Memproses..." else "Logout"
+                    )
                 }
             },
             dismissButton = {
                 OutlinedButton(
                     onClick = {
                         showLogoutDialog = false
-                    }
+                    },
+                    enabled = !isLoggingOut
                 ) {
                     Text("Batal")
                 }

@@ -1,3 +1,4 @@
+
 package com.example.si_absen.ui.auth
 
 import androidx.compose.foundation.layout.*
@@ -13,37 +14,32 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.example.si_absen.data.SessionManager
+import com.example.si_absen.ui.data.ApiService
+import com.example.si_absen.ui.data.AttendanceSyncWorker
 import com.example.si_absen.ui.navigation.Screen
+import com.example.si_absen.ui.utils.DummySession
+import kotlinx.coroutines.launch
 
 @Composable
 fun LoginScreen(
     navController: NavController
 ) {
 
-    var nik by remember {
-        mutableStateOf("")
-    }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
-    var password by remember {
-        mutableStateOf("")
-    }
-
-    var passwordVisible by remember {
-        mutableStateOf(false)
-    }
-
-    var errorMessage by remember {
-        mutableStateOf("")
-    }
-
-    var isLoading by remember {
-        mutableStateOf(false)
-    }
+    var nik by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background
@@ -58,8 +54,7 @@ fun LoginScreen(
         ) {
 
             Card(
-                modifier = Modifier
-                    .fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surface
@@ -77,17 +72,14 @@ fun LoginScreen(
                 ) {
 
                     // HEADER
-
                     Surface(
                         modifier = Modifier.size(76.dp),
                         shape = RoundedCornerShape(22.dp),
                         color = MaterialTheme.colorScheme.primaryContainer
                     ) {
-
                         Box(
                             contentAlignment = Alignment.Center
                         ) {
-
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Login,
                                 contentDescription = "Login",
@@ -97,9 +89,7 @@ fun LoginScreen(
                         }
                     }
 
-                    Spacer(
-                        modifier = Modifier.height(18.dp)
-                    )
+                    Spacer(modifier = Modifier.height(18.dp))
 
                     Text(
                         text = "SI ABSEN",
@@ -107,9 +97,7 @@ fun LoginScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
 
-                    Spacer(
-                        modifier = Modifier.height(6.dp)
-                    )
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     Text(
                         text = "Sistem Informasi Absensi Pegawai",
@@ -123,19 +111,13 @@ fun LoginScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    Spacer(
-                        modifier = Modifier.height(28.dp)
-                    )
-                    // NIK
+                    Spacer(modifier = Modifier.height(28.dp))
 
+                    // NIK
                     OutlinedTextField(
                         value = nik,
                         onValueChange = {
-
-                            nik = it.filter { char ->
-                                char.isDigit()
-                            }
-
+                            nik = it
                             errorMessage = ""
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -153,21 +135,18 @@ fun LoginScreen(
                         },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number
+                            keyboardType = KeyboardType.Text
                         ),
                         isError = errorMessage.isNotEmpty(),
                         shape = RoundedCornerShape(12.dp)
                     )
 
-                    Spacer(
-                        modifier = Modifier.height(16.dp)
-                    )
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     // PASSWORD
                     OutlinedTextField(
                         value = password,
                         onValueChange = {
-
                             password = it
                             errorMessage = ""
                         },
@@ -185,13 +164,11 @@ fun LoginScreen(
                             )
                         },
                         trailingIcon = {
-
                             IconButton(
                                 onClick = {
                                     passwordVisible = !passwordVisible
                                 }
                             ) {
-
                                 Icon(
                                     imageVector = if (passwordVisible) {
                                         Icons.Default.VisibilityOff
@@ -219,38 +196,16 @@ fun LoginScreen(
                         shape = RoundedCornerShape(12.dp)
                     )
 
-                   // LUPA PASSWORD
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-
-                        TextButton(
-                            onClick = {
-
-                                navController.navigate(
-                                    Screen.ForgotPassword.route
-                                )
-                            }
-                        ) {
-
-                            Text(
-                                text = "Lupa Password?",
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        }
-                    }
-
                     // ERROR
-
                     if (errorMessage.isNotEmpty()) {
+
+                        Spacer(modifier = Modifier.height(12.dp))
 
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.errorContainer
                         ) {
-
                             Text(
                                 text = errorMessage,
                                 modifier = Modifier.padding(12.dp),
@@ -258,14 +213,11 @@ fun LoginScreen(
                                 color = MaterialTheme.colorScheme.onErrorContainer
                             )
                         }
-
-                        Spacer(
-                            modifier = Modifier.height(16.dp)
-                        )
                     }
 
-                   // LOGIN BUTTON
+                    Spacer(modifier = Modifier.height(24.dp))
 
+                    // LOGIN BUTTON
                     Button(
                         onClick = {
 
@@ -274,65 +226,128 @@ fun LoginScreen(
                             when {
 
                                 nik.isBlank() -> {
-
-                                    errorMessage =
-                                        "NIK wajib diisi."
+                                    errorMessage = "NIK wajib diisi."
                                 }
 
                                 password.isBlank() -> {
-
-                                    errorMessage =
-                                        "Password wajib diisi."
+                                    errorMessage = "Password wajib diisi."
                                 }
 
                                 else -> {
 
                                     isLoading = true
 
-                                    /*
-                                     * LOGIN SEMENTARA / DUMMY
-                                     *
-                                     * Nanti bagian ini diganti API login.
-                                     */
+                                    scope.launch {
 
-                                    when {
+                                        try {
 
-                                        nik == "111" &&
-                                                password == "admin" -> {
+                                            val deviceId =
+                                                ApiService.getDeviceId(context)
 
-                                            isLoading = false
-
-                                            navController.navigate(
-                                                Screen.DashboardAdmin.route
+                                            val response = ApiService.login(
+                                                nik = nik.trim(),
+                                                password = password,
+                                                deviceId = deviceId
                                             )
-                                        }
 
-                                        nik == "222" &&
-                                                password == "pegawai" -> {
+                                            if (!response.success) {
 
-                                            isLoading = false
+                                                errorMessage = response.message
 
-                                            navController.navigate(
-                                                Screen.DashboardPegawai.route
-                                            )
-                                        }
+                                            } else {
 
-                                        nik == "333" &&
-                                                password == "dukuh" -> {
+                                                val user = response.data
 
-                                            isLoading = false
+                                                if (
+                                                    user == null ||
+                                                    user.token.isBlank()
+                                                ) {
 
-                                            navController.navigate(
-                                                Screen.DashboardDukuh.route
-                                            )
-                                        }
+                                                    errorMessage =
+                                                        "Data login dari server tidak lengkap."
 
-                                        else -> {
+                                                } else {
 
-                                            isLoading = false
+                                                    val role = user.role
+                                                        .trim()
+                                                        .lowercase()
+
+                                                    val destination = when (role) {
+
+                                                        "admin" ->
+                                                            Screen.DashboardAdmin.route
+
+                                                        "pegawai" ->
+                                                            Screen.DashboardPegawai.route
+
+                                                        "dukuh" ->
+                                                            Screen.DashboardDukuh.route
+
+                                                        else -> null
+                                                    }
+
+                                                    if (destination == null) {
+
+                                                        errorMessage =
+                                                            "Role akun tidak dikenali: ${user.role}"
+
+                                                    } else {
+
+                                                        // SIMPAN SESI LOGIN
+                                                        SessionManager.saveSession(
+                                                            context,
+                                                            user
+                                                        )
+
+                                                        DummySession.userId =
+                                                            user.userId.toIntOrNull() ?: 0
+
+                                                        DummySession.nama =
+                                                            user.namaLengkap
+
+                                                        DummySession.username =
+                                                            user.nik
+
+                                                        DummySession.role =
+                                                            role
+
+                                                        // JADWALKAN SINKRONISASI
+                                                        // ANTREAN OFFLINE SETELAH LOGIN
+                                                        if (
+                                                            role == "pegawai" ||
+                                                            role == "dukuh"
+                                                        ) {
+                                                            AttendanceSyncWorker.jadwalkan(
+                                                                context
+                                                            )
+                                                        }
+
+                                                        // NAVIGASI KE DASHBOARD
+                                                        navController.navigate(
+                                                            destination
+                                                        ) {
+                                                            popUpTo(
+                                                                Screen.Login.route
+                                                            ) {
+                                                                inclusive = true
+                                                            }
+
+                                                            launchSingleTop = true
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                        } catch (e: Exception) {
 
                                             errorMessage =
-                                                "NIK atau password salah."
+                                                "Gagal menghubungi server: ${
+                                                    e.localizedMessage
+                                                        ?: "Periksa koneksi internet."
+                                                }"
+
+                                        } finally {
+                                            isLoading = false
                                         }
                                     }
                                 }
@@ -360,9 +375,7 @@ fun LoginScreen(
                                 contentDescription = null
                             )
 
-                            Spacer(
-                                modifier = Modifier.width(8.dp)
-                            )
+                            Spacer(modifier = Modifier.width(8.dp))
 
                             Text(
                                 text = "MASUK SISTEM",
@@ -371,49 +384,13 @@ fun LoginScreen(
                         }
                     }
 
-                    Spacer(
-                        modifier = Modifier.height(16.dp)
-                    )
-
-                    // REGISTER
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-
-                        Text(
-                            text = "Belum punya akun?",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        TextButton(
-                            onClick = {
-
-                                navController.navigate(
-                                    Screen.Register.route
-                                )
-                            }
-                        ) {
-
-                            Text(
-                                text = "Buat Akun",
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        }
-                    }
-
-                    Spacer(
-                        modifier = Modifier.height(20.dp)
-                    )
+                    Spacer(modifier = Modifier.height(20.dp))
 
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.outlineVariant
                     )
 
-                    Spacer(
-                        modifier = Modifier.height(14.dp)
-                    )
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     Text(
                         text = "© 2026 Kalurahan Purwobinangun",

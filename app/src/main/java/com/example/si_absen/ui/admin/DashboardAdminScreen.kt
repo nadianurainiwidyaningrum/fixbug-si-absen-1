@@ -1,3 +1,4 @@
+
 package com.example.si_absen.ui.screen.admin
 
 import androidx.compose.foundation.background
@@ -14,20 +15,24 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PendingActions
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.example.si_absen.ui.data.ApiService
+import com.example.si_absen.ui.data.DashboardAdminResponse
 import com.example.si_absen.ui.navigation.Screen
 
 data class AdminMenuItem(
@@ -41,6 +46,61 @@ data class AdminMenuItem(
 fun DashboardAdminScreen(
     navController: NavController
 ) {
+    val context = LocalContext.current
+
+    var dashboardData by remember {
+        mutableStateOf<DashboardAdminResponse?>(null)
+    }
+
+    var isLoading by remember {
+        mutableStateOf(true)
+    }
+
+    var errorMessage by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    var refreshKey by remember {
+        mutableIntStateOf(0)
+    }
+
+    // =====================================================
+    // AMBIL DATA DASHBOARD ADMIN DARI SERVER
+    // =====================================================
+
+    LaunchedEffect(refreshKey) {
+        isLoading = true
+        errorMessage = null
+
+        try {
+            dashboardData = ApiService.getDashboardAdmin(context)
+        } catch (e: Exception) {
+            errorMessage = e.message
+                ?: "Gagal mengambil data dashboard."
+        } finally {
+            isLoading = false
+        }
+    }
+
+    val namaAdmin = dashboardData?.namaLengkap
+        ?.takeIf { it.isNotBlank() }
+        ?: "Administrator"
+
+    val totalPegawai = dashboardData?.totalPegawai
+        ?.toString()
+        ?: if (isLoading) "..." else "0"
+
+    val totalDukuh = dashboardData?.totalDukuh
+        ?.toString()
+        ?: if (isLoading) "..." else "0"
+
+    val hadirHariIni = dashboardData?.hadirHariIni
+        ?.toString()
+        ?: if (isLoading) "..." else "0"
+
+    // =====================================================
+    // MENU UTAMA ADMIN
+    // =====================================================
 
     val menuItems = listOf(
         AdminMenuItem(
@@ -51,9 +111,21 @@ fun DashboardAdminScreen(
         ),
         AdminMenuItem(
             title = "Monitoring Absensi",
-            description = "Pantau kehadiran pengguna",
+            description = "Pantau data kehadiran pengguna",
             icon = Icons.Default.VerifiedUser,
             route = Screen.MonitoringAbsensi.route
+        ),
+        AdminMenuItem(
+            title = "Validasi Absensi",
+            description = "Periksa dan setujui absensi kegiatan",
+            icon = Icons.Default.PendingActions,
+            route = Screen.ValidasiAbsensi.route
+        ),
+        AdminMenuItem(
+            title = "Monitoring Lokasi",
+            description = "Pantau posisi dan jarak lokasi absensi",
+            icon = Icons.Default.LocationOn,
+            route = Screen.MonitoringLokasi.route
         ),
         AdminMenuItem(
             title = "Laporan",
@@ -88,10 +160,13 @@ fun DashboardAdminScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
 
+            // =====================================================
             // HEADER
+            // =====================================================
 
             item {
                 AdminHeader(
+                    namaAdmin = namaAdmin,
                     onProfileClick = {
                         navController.navigate(
                             Screen.ProfilAdmin.route
@@ -100,10 +175,95 @@ fun DashboardAdminScreen(
                 )
             }
 
+            // =====================================================
+            // LOADING
+            // =====================================================
+
+            if (isLoading) {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp
+                        )
+
+                        Spacer(
+                            modifier = Modifier.width(10.dp)
+                        )
+
+                        Text(
+                            text = "Memuat data dashboard...",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            // =====================================================
+            // ERROR
+            // =====================================================
+
+            if (errorMessage != null) {
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+                            Text(
+                                text = "Gagal memuat dashboard",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+
+                            Spacer(
+                                modifier = Modifier.height(5.dp)
+                            )
+
+                            Text(
+                                text = errorMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+
+                            Spacer(
+                                modifier = Modifier.height(10.dp)
+                            )
+
+                            OutlinedButton(
+                                onClick = {
+                                    refreshKey++
+                                }
+                            ) {
+                                Text("Coba Lagi")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // =====================================================
             // STATUS SISTEM
+            // =====================================================
 
             item {
                 AdminSystemCard(
+                    hadirHariIni = hadirHariIni,
                     onClick = {
                         navController.navigate(
                             Screen.MonitoringAbsensi.route
@@ -112,7 +272,9 @@ fun DashboardAdminScreen(
                 )
             }
 
+            // =====================================================
             // AKSI CEPAT
+            // =====================================================
 
             item {
                 Column(
@@ -169,6 +331,18 @@ fun DashboardAdminScreen(
                     ) {
                         AdminQuickActionCard(
                             modifier = Modifier.weight(1f),
+                            icon = Icons.Default.LocationOn,
+                            title = "Lokasi",
+                            description = "Pantau posisi",
+                            onClick = {
+                                navController.navigate(
+                                    Screen.MonitoringLokasi.route
+                                )
+                            }
+                        )
+
+                        AdminQuickActionCard(
+                            modifier = Modifier.weight(1f),
                             icon = Icons.Default.Assessment,
                             title = "Laporan",
                             description = "Buat laporan",
@@ -178,7 +352,16 @@ fun DashboardAdminScreen(
                                 )
                             }
                         )
+                    }
 
+                    Spacer(
+                        modifier = Modifier.height(10.dp)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         AdminQuickActionCard(
                             modifier = Modifier.weight(1f),
                             icon = Icons.Default.Campaign,
@@ -190,11 +373,25 @@ fun DashboardAdminScreen(
                                 )
                             }
                         )
+
+                        AdminQuickActionCard(
+                            modifier = Modifier.weight(1f),
+                            icon = Icons.Default.PendingActions,
+                            title = "Validasi",
+                            description = "Periksa pengajuan",
+                            onClick = {
+                                navController.navigate(
+                                    Screen.ValidasiAbsensi.route
+                                )
+                            }
+                        )
                     }
                 }
             }
 
+            // =====================================================
             // STATISTIK
+            // =====================================================
 
             item {
                 Column(
@@ -214,7 +411,7 @@ fun DashboardAdminScreen(
 
                     AdminStatCard(
                         title = "Pegawai",
-                        value = "35",
+                        value = totalPegawai,
                         subtitle = "Pengguna aktif",
                         icon = Icons.Default.Groups
                     )
@@ -225,7 +422,7 @@ fun DashboardAdminScreen(
 
                     AdminStatCard(
                         title = "Dukuh",
-                        value = "8",
+                        value = totalDukuh,
                         subtitle = "Pengguna aktif",
                         icon = Icons.Default.Person
                     )
@@ -236,8 +433,8 @@ fun DashboardAdminScreen(
 
                     AdminStatCard(
                         title = "Hadir Hari Ini",
-                        value = "40",
-                        subtitle = "Data kehadiran",
+                        value = hadirHariIni,
+                        subtitle = "Data kehadiran valid",
                         icon = Icons.Default.CheckCircle
                     )
 
@@ -247,14 +444,16 @@ fun DashboardAdminScreen(
 
                     AdminStatCard(
                         title = "Pending",
-                        value = "3",
-                        subtitle = "Perlu sinkronisasi",
+                        value = "—",
+                        subtitle = "Fitur sinkronisasi menyusul",
                         icon = Icons.Default.PendingActions
                     )
                 }
             }
 
+            // =====================================================
             // MENU UTAMA
+            // =====================================================
 
             item {
                 Column(
@@ -300,7 +499,9 @@ fun DashboardAdminScreen(
                 )
             }
 
-            // STATUS
+            // =====================================================
+            // STATUS SISTEM
+            // =====================================================
 
             item {
                 Card(
@@ -375,7 +576,7 @@ fun DashboardAdminScreen(
                             color = MaterialTheme.colorScheme.primary
                         ) {
                             Text(
-                                text = "Online",
+                                text = if (errorMessage == null) "Online" else "Periksa",
                                 modifier = Modifier.padding(
                                     horizontal = 10.dp,
                                     vertical = 6.dp
@@ -389,7 +590,9 @@ fun DashboardAdminScreen(
                 }
             }
 
+            // =====================================================
             // PROFIL
+            // =====================================================
 
             item {
                 Card(
@@ -432,7 +635,7 @@ fun DashboardAdminScreen(
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(
-                                text = "Administrator",
+                                text = namaAdmin,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
@@ -458,7 +661,9 @@ fun DashboardAdminScreen(
                 }
             }
 
+            // =====================================================
             // INFO
+            // =====================================================
 
             item {
                 Row(
@@ -500,6 +705,7 @@ fun DashboardAdminScreen(
 
 @Composable
 private fun AdminHeader(
+    namaAdmin: String,
     onProfileClick: () -> Unit
 ) {
     Box(
@@ -520,8 +726,6 @@ private fun AdminHeader(
             )
     ) {
         Column {
-
-            // TOP BAR
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -586,7 +790,7 @@ private fun AdminHeader(
             )
 
             Text(
-                text = "Administrator",
+                text = namaAdmin,
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimary
@@ -626,6 +830,7 @@ private fun AdminHeader(
 
 @Composable
 private fun AdminSystemCard(
+    hadirHariIni: String,
     onClick: () -> Unit
 ) {
     Card(
@@ -643,8 +848,6 @@ private fun AdminSystemCard(
         Column(
             modifier = Modifier.padding(18.dp)
         ) {
-
-            // STATUS
 
             Row(
                 verticalAlignment = Alignment.CenterVertically
@@ -715,14 +918,14 @@ private fun AdminSystemCard(
                 AdminSystemData(
                     modifier = Modifier.weight(1f),
                     title = "Absensi Hari Ini",
-                    value = "40",
+                    value = hadirHariIni,
                     icon = Icons.Default.CheckCircle
                 )
 
                 AdminSystemData(
                     modifier = Modifier.weight(1f),
                     title = "Data Pending",
-                    value = "3",
+                    value = "—",
                     icon = Icons.Default.PendingActions
                 )
             }
@@ -746,7 +949,7 @@ private fun AdminSystemCard(
                     modifier = Modifier.width(8.dp)
                 )
 
-                Text("Lihat Monitoring")
+                Text("Lihat Monitoring Absensi")
             }
         }
     }

@@ -1,3 +1,4 @@
+
 package com.example.si_absen.ui.dukuh
 
 import androidx.compose.foundation.layout.*
@@ -16,63 +17,77 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-
-data class RiwayatKegiatan(
-    val nama: String,
-    val tanggal: String,
-    val status: String
-)
+import com.example.si_absen.ui.data.ApiService
+import com.example.si_absen.ui.data.KegiatanDusunApi
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RiwayatKegiatanDusunScreen() {
 
+    val context = LocalContext.current
+    val colorScheme = MaterialTheme.colorScheme
+
     var search by remember {
         mutableStateOf("")
     }
 
-    val riwayat = listOf(
-        RiwayatKegiatan(
-            nama = "Kerja Bakti",
-            tanggal = "10 September 2026",
-            status = "Disetujui"
-        ),
-        RiwayatKegiatan(
-            nama = "Pendataan Warga",
-            tanggal = "08 September 2026",
-            status = "Disetujui"
-        ),
-        RiwayatKegiatan(
-            nama = "Musyawarah RT",
-            tanggal = "05 September 2026",
-            status = "Menunggu"
-        )
-    )
+    var riwayat by remember {
+        mutableStateOf<List<KegiatanDusunApi>>(emptyList())
+    }
+
+    var isLoading by remember {
+        mutableStateOf(true)
+    }
+
+    var errorMessage by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    suspend fun muatRiwayat() {
+        isLoading = true
+        errorMessage = null
+
+        try {
+            riwayat = ApiService.getDaftarKegiatanDusun(context)
+        } catch (e: Exception) {
+            errorMessage = e.message
+                ?: "Gagal memuat riwayat kegiatan."
+        } finally {
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        muatRiwayat()
+    }
 
     val filteredList = riwayat.filter {
-        it.nama.contains(search, ignoreCase = true)
+        it.namaKegiatan.contains(search, ignoreCase = true) ||
+                it.tanggalKegiatan.contains(search, ignoreCase = true) ||
+                it.status.contains(search, ignoreCase = true)
     }
 
     val jumlahDisetujui = riwayat.count {
-        it.status == "Disetujui"
+        it.status.equals("disetujui", ignoreCase = true) ||
+                it.status.equals("diterima", ignoreCase = true)
     }
 
     val jumlahMenunggu = riwayat.count {
-        it.status == "Menunggu"
+        it.status.equals("menunggu", ignoreCase = true) ||
+                it.status.equals("pending", ignoreCase = true)
     }
-
-    val colorScheme = MaterialTheme.colorScheme
 
     Scaffold(
         containerColor = colorScheme.background,
-
         topBar = {
             TopAppBar(
                 title = {
                     Column {
-
                         Text(
                             text = "Riwayat Kegiatan",
                             style = MaterialTheme.typography.titleLarge,
@@ -88,7 +103,6 @@ fun RiwayatKegiatanDusunScreen() {
                 }
             )
         }
-
     ) { padding ->
 
         LazyColumn(
@@ -103,9 +117,8 @@ fun RiwayatKegiatanDusunScreen() {
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // HEADER
-            item {
 
+            item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(22.dp),
@@ -113,82 +126,61 @@ fun RiwayatKegiatanDusunScreen() {
                         containerColor = colorScheme.primary
                     )
                 ) {
-
-                    Column(
-                        modifier = Modifier.padding(20.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Column(
+                            modifier = Modifier.weight(1f)
                         ) {
+                            Text(
+                                text = "Total Kegiatan",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colorScheme.onPrimary.copy(alpha = 0.85f)
+                            )
 
-                            Column(
-                                modifier = Modifier.weight(1f)
-                            ) {
+                            Spacer(modifier = Modifier.height(4.dp))
 
-                                Text(
-                                    text = "Total Kegiatan",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colorScheme.onPrimary.copy(
-                                        alpha = 0.85f
-                                    )
+                            Text(
+                                text = if (isLoading) "..." else riwayat.size.toString(),
+                                style = MaterialTheme.typography.displaySmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colorScheme.onPrimary
+                            )
+
+                            Text(
+                                text = "Kegiatan yang telah diajukan",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colorScheme.onPrimary.copy(alpha = 0.85f)
+                            )
+                        }
+
+                        Surface(
+                            modifier = Modifier.size(54.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            color = colorScheme.onPrimary.copy(alpha = 0.15f)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Event,
+                                    contentDescription = null,
+                                    tint = colorScheme.onPrimary,
+                                    modifier = Modifier.size(28.dp)
                                 )
-
-                                Spacer(
-                                    modifier = Modifier.height(4.dp)
-                                )
-
-                                Text(
-                                    text = "${riwayat.size}",
-                                    style = MaterialTheme.typography.displaySmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colorScheme.onPrimary
-                                )
-
-                                Text(
-                                    text = "Kegiatan yang telah diajukan",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colorScheme.onPrimary.copy(
-                                        alpha = 0.85f
-                                    )
-                                )
-                            }
-
-                            Surface(
-                                modifier = Modifier.size(54.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                color = colorScheme.onPrimary.copy(
-                                    alpha = 0.15f
-                                )
-                            ) {
-
-                                Box(
-                                    contentAlignment = Alignment.Center
-                                ) {
-
-                                    Icon(
-                                        imageVector = Icons.Default.Event,
-                                        contentDescription = null,
-                                        tint = colorScheme.onPrimary,
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                }
                             }
                         }
                     }
                 }
             }
- // RINGKASAN STATUS
 
             item {
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-
                     RiwayatSummaryCard(
                         modifier = Modifier.weight(1f),
                         title = "Disetujui",
@@ -204,10 +196,8 @@ fun RiwayatKegiatanDusunScreen() {
                     )
                 }
             }
-            // SEARCH
 
             item {
-
                 OutlinedTextField(
                     value = search,
                     onValueChange = {
@@ -217,14 +207,10 @@ fun RiwayatKegiatanDusunScreen() {
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     label = {
-                        Text(
-                            text = "Cari Kegiatan"
-                        )
+                        Text("Cari Kegiatan")
                     },
                     placeholder = {
-                        Text(
-                            text = "Masukkan nama kegiatan..."
-                        )
+                        Text("Masukkan nama kegiatan...")
                     },
                     leadingIcon = {
                         Icon(
@@ -248,16 +234,13 @@ fun RiwayatKegiatanDusunScreen() {
                     }
                 )
             }
-            // JUDUL HASIL
 
             item {
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-
                     Text(
                         text = "Daftar Kegiatan",
                         style = MaterialTheme.typography.titleMedium,
@@ -269,7 +252,6 @@ fun RiwayatKegiatanDusunScreen() {
                         shape = RoundedCornerShape(50.dp),
                         color = colorScheme.primaryContainer
                     ) {
-
                         Text(
                             text = "${filteredList.size} Data",
                             modifier = Modifier.padding(
@@ -283,12 +265,97 @@ fun RiwayatKegiatanDusunScreen() {
                     }
                 }
             }
-             // EMPTY STATE
 
-            if (filteredList.isEmpty()) {
+            if (isLoading) {
 
                 item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 40.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            CircularProgressIndicator()
 
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Text(
+                                text = "Memuat riwayat kegiatan...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+            } else if (errorMessage != null) {
+
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = colorScheme.errorContainer
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SearchOff,
+                                contentDescription = null,
+                                modifier = Modifier.size(42.dp),
+                                tint = colorScheme.onErrorContainer
+                            )
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Text(
+                                text = "Gagal Memuat Data",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colorScheme.onErrorContainer
+                            )
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            Text(
+                                text = errorMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colorScheme.onErrorContainer
+                            )
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            Button(
+                                onClick = {
+                                    // Memuat ulang data dilakukan oleh coroutine
+                                },
+                                enabled = false
+                            ) {
+                                Text("Coba Lagi")
+                            }
+
+                            TextButton(
+                                onClick = {
+                                    search = ""
+                                }
+                            ) {
+                                Text("Hapus Pencarian")
+                            }
+                        }
+                    }
+                }
+
+            } else if (filteredList.isEmpty()) {
+
+                item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
@@ -296,14 +363,12 @@ fun RiwayatKegiatanDusunScreen() {
                             containerColor = colorScheme.surfaceVariant
                         )
                     ) {
-
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(28.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-
                             Icon(
                                 imageVector = Icons.Default.SearchOff,
                                 contentDescription = null,
@@ -311,23 +376,27 @@ fun RiwayatKegiatanDusunScreen() {
                                 tint = colorScheme.onSurfaceVariant
                             )
 
-                            Spacer(
-                                modifier = Modifier.height(12.dp)
-                            )
+                            Spacer(modifier = Modifier.height(12.dp))
 
                             Text(
-                                text = "Kegiatan tidak ditemukan",
+                                text = if (search.isNotBlank()) {
+                                    "Kegiatan tidak ditemukan"
+                                } else {
+                                    "Belum Ada Kegiatan"
+                                },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = colorScheme.onSurface
                             )
 
-                            Spacer(
-                                modifier = Modifier.height(4.dp)
-                            )
+                            Spacer(modifier = Modifier.height(4.dp))
 
                             Text(
-                                text = "Coba gunakan kata kunci pencarian yang berbeda.",
+                                text = if (search.isNotBlank()) {
+                                    "Coba gunakan kata kunci pencarian yang berbeda."
+                                } else {
+                                    "Riwayat kegiatan yang diajukan akan ditampilkan di sini."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant
                             )
@@ -337,12 +406,10 @@ fun RiwayatKegiatanDusunScreen() {
 
             } else {
 
-                // LIST KEGIATAN
-
                 items(
                     items = filteredList,
                     key = {
-                        "${it.nama}-${it.tanggal}"
+                        it.id
                     }
                 ) { item ->
 
@@ -362,7 +429,6 @@ private fun RiwayatSummaryCard(
     value: String,
     icon: ImageVector
 ) {
-
     val colorScheme = MaterialTheme.colorScheme
 
     Card(
@@ -373,21 +439,15 @@ private fun RiwayatSummaryCard(
         ),
         border = CardDefaults.outlinedCardBorder()
     ) {
-
         Column(
             modifier = Modifier.padding(14.dp)
         ) {
-
             Surface(
                 modifier = Modifier.size(36.dp),
                 shape = RoundedCornerShape(10.dp),
                 color = colorScheme.primaryContainer
             ) {
-
-                Box(
-                    contentAlignment = Alignment.Center
-                ) {
-
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
@@ -397,9 +457,7 @@ private fun RiwayatSummaryCard(
                 }
             }
 
-            Spacer(
-                modifier = Modifier.height(10.dp)
-            )
+            Spacer(modifier = Modifier.height(10.dp))
 
             Text(
                 text = title,
@@ -407,9 +465,7 @@ private fun RiwayatSummaryCard(
                 color = colorScheme.onSurfaceVariant
             )
 
-            Spacer(
-                modifier = Modifier.height(2.dp)
-            )
+            Spacer(modifier = Modifier.height(2.dp))
 
             Text(
                 text = value,
@@ -423,29 +479,30 @@ private fun RiwayatSummaryCard(
 
 @Composable
 private fun RiwayatKegiatanCard(
-    item: RiwayatKegiatan
+    item: KegiatanDusunApi
 ) {
-
     val colorScheme = MaterialTheme.colorScheme
 
-    val isApproved = item.status == "Disetujui"
+    val status = item.status.trim().lowercase()
 
-    val statusContainer = if (isApproved) {
-        colorScheme.primaryContainer
-    } else {
-        colorScheme.secondaryContainer
+    val isApproved = status == "disetujui" || status == "diterima"
+    val isRejected = status == "ditolak"
+
+    val statusContainer = when {
+        isApproved -> colorScheme.primaryContainer
+        isRejected -> colorScheme.errorContainer
+        else -> colorScheme.secondaryContainer
     }
 
-    val statusContent = if (isApproved) {
-        colorScheme.onPrimaryContainer
-    } else {
-        colorScheme.onSecondaryContainer
+    val statusContent = when {
+        isApproved -> colorScheme.onPrimaryContainer
+        isRejected -> colorScheme.onErrorContainer
+        else -> colorScheme.onSecondaryContainer
     }
 
-    val statusIcon = if (isApproved) {
-        Icons.Default.CheckCircle
-    } else {
-        Icons.Default.HourglassTop
+    val statusIcon = when {
+        isApproved -> Icons.Default.CheckCircle
+        else -> Icons.Default.HourglassTop
     }
 
     Card(
@@ -456,26 +513,19 @@ private fun RiwayatKegiatanCard(
         ),
         border = CardDefaults.outlinedCardBorder()
     ) {
-
         Column(
             modifier = Modifier.padding(16.dp)
         ) {
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-
                 Surface(
                     modifier = Modifier.size(44.dp),
                     shape = RoundedCornerShape(12.dp),
                     color = colorScheme.primaryContainer
                 ) {
-
-                    Box(
-                        contentAlignment = Alignment.Center
-                    ) {
-
+                    Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Default.Event,
                             contentDescription = null,
@@ -485,29 +535,23 @@ private fun RiwayatKegiatanCard(
                     }
                 }
 
-                Spacer(
-                    modifier = Modifier.width(12.dp)
-                )
+                Spacer(modifier = Modifier.width(12.dp))
 
                 Column(
                     modifier = Modifier.weight(1f)
                 ) {
-
                     Text(
-                        text = item.nama,
+                        text = item.namaKegiatan,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = colorScheme.onSurface
                     )
 
-                    Spacer(
-                        modifier = Modifier.height(3.dp)
-                    )
+                    Spacer(modifier = Modifier.height(3.dp))
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-
                         Icon(
                             imageVector = Icons.Default.CalendarMonth,
                             contentDescription = null,
@@ -515,12 +559,10 @@ private fun RiwayatKegiatanCard(
                             tint = colorScheme.onSurfaceVariant
                         )
 
-                        Spacer(
-                            modifier = Modifier.width(5.dp)
-                        )
+                        Spacer(modifier = Modifier.width(5.dp))
 
                         Text(
-                            text = item.tanggal,
+                            text = formatTanggalKegiatan(item.tanggalKegiatan),
                             style = MaterialTheme.typography.bodySmall,
                             color = colorScheme.onSurfaceVariant
                         )
@@ -528,28 +570,42 @@ private fun RiwayatKegiatanCard(
                 }
             }
 
-            Spacer(
-                modifier = Modifier.height(14.dp)
-            )
+            if (item.lokasi.isNotBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = "Lokasi: ${item.lokasi}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (item.deskripsi.isNotBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = item.deskripsi,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
 
             HorizontalDivider(
                 color = colorScheme.outlineVariant
             )
 
-            Spacer(
-                modifier = Modifier.height(12.dp)
-            )
+            Spacer(modifier = Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-
                     Icon(
                         imageVector = statusIcon,
                         contentDescription = null,
@@ -557,9 +613,7 @@ private fun RiwayatKegiatanCard(
                         tint = statusContent
                     )
 
-                    Spacer(
-                        modifier = Modifier.width(7.dp)
-                    )
+                    Spacer(modifier = Modifier.width(7.dp))
 
                     Text(
                         text = "Status Pengajuan",
@@ -572,9 +626,10 @@ private fun RiwayatKegiatanCard(
                     shape = RoundedCornerShape(50.dp),
                     color = statusContainer
                 ) {
-
                     Text(
-                        text = item.status,
+                        text = item.status.replaceFirstChar {
+                            it.uppercase()
+                        },
                         modifier = Modifier.padding(
                             horizontal = 11.dp,
                             vertical = 6.dp
@@ -586,5 +641,28 @@ private fun RiwayatKegiatanCard(
                 }
             }
         }
+    }
+}
+
+private fun formatTanggalKegiatan(tanggal: String): String {
+    return try {
+        val inputFormat = SimpleDateFormat(
+            "yyyy-MM-dd",
+            Locale("id", "ID")
+        )
+
+        val outputFormat = SimpleDateFormat(
+            "dd MMMM yyyy",
+            Locale("id", "ID")
+        )
+
+        val date = inputFormat.parse(tanggal)
+        if (date != null) {
+            outputFormat.format(date)
+        } else {
+            tanggal
+        }
+    } catch (e: Exception) {
+        tanggal
     }
 }

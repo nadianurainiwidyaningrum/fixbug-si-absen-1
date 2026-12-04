@@ -1,3 +1,4 @@
+
 package com.example.si_absen.ui.admin
 
 import androidx.compose.foundation.background
@@ -12,83 +13,123 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.example.si_absen.ui.data.ApiService
+import com.example.si_absen.ui.data.PegawaiApi
 import com.example.si_absen.ui.navigation.Screen
-
-data class PegawaiDummy(
-    val id: Int,
-    val nama: String,
-    val nik: String,
-    val jabatan: String
-)
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DataPegawaiScreen(
     navController: NavController
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+
     var search by remember { mutableStateOf("") }
     var showDialog by remember { mutableStateOf(false) }
 
     var namaBaru by remember { mutableStateOf("") }
     var nikBaru by remember { mutableStateOf("") }
+    var nomorWhatsappBaru by remember { mutableStateOf("") }
+    var emailBaru by remember { mutableStateOf("") }
     var jabatanBaru by remember { mutableStateOf("") }
+    var wilayahBaru by remember { mutableStateOf("") }
+    var alamatBaru by remember { mutableStateOf("") }
+    var passwordBaru by remember { mutableStateOf("") }
+
     var errorMessage by remember { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
 
-    val pegawaiList = remember {
-        mutableStateListOf(
-            PegawaiDummy(1, "Nadia Nuraini", "340101", "Sekretaris"),
-            PegawaiDummy(2, "Aina Rahmawati", "340102", "Staff Pelayanan"),
-            PegawaiDummy(3, "Tama", "340103", "Kaur Umum"),
-            PegawaiDummy(4, "Rizki", "340104", "Operator")
-        )
+    var pegawaiList by remember {
+        mutableStateOf<List<PegawaiApi>>(emptyList())
     }
 
-    val filteredList = pegawaiList.filter {
-        it.nama.contains(search, ignoreCase = true) ||
-                it.nik.contains(search, ignoreCase = true) ||
-                it.jabatan.contains(search, ignoreCase = true)
-    }
+    var totalPegawai by remember { mutableStateOf(0) }
+    var jumlahDitemukan by remember { mutableStateOf(0) }
 
     fun resetForm() {
         namaBaru = ""
         nikBaru = ""
+        nomorWhatsappBaru = ""
+        emailBaru = ""
         jabatanBaru = ""
+        wilayahBaru = ""
+        alamatBaru = ""
+        passwordBaru = ""
         errorMessage = ""
+    }
+
+    suspend fun loadPegawai(keyword: String) {
+        isLoading = true
+        errorMessage = ""
+
+        try {
+            val response = ApiService.getDataPegawai(
+                context = context,
+                search = keyword
+            )
+
+            pegawaiList = response.pegawai
+            totalPegawai = response.total
+            jumlahDitemukan = response.jumlahDitemukan
+
+        } catch (e: Exception) {
+            errorMessage = e.message
+                ?: "Gagal mengambil data Pegawai."
+        } finally {
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(search) {
+        delay(350)
+        loadPegawai(search)
     }
 
     Scaffold(
@@ -98,15 +139,30 @@ fun DataPegawaiScreen(
                 title = {
                     Column {
                         Text(
-                            text = "Data Pegawai",
+                            text = "Data Pengguna",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
 
                         Text(
-                            text = "Manajemen data kepegawaian",
+                            text = "Manajemen data Pegawai dan Dukuh",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                actions = {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                loadPegawai(search)
+                            }
+                        },
+                        enabled = !isLoading
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Muat ulang"
                         )
                     }
                 }
@@ -138,11 +194,52 @@ fun DataPegawaiScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
 
-            // RINGKASAN
-
             item {
                 Spacer(modifier = Modifier.height(2.dp))
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = {},
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Groups,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+
+                        Spacer(modifier = Modifier.width(6.dp))
+
+                        Text("Data Pegawai")
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            navController.navigate(Screen.DataDukuh.route) {
+                                launchSingleTop = true
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Person,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+
+                        Spacer(modifier = Modifier.width(6.dp))
+
+                        Text("Data Dukuh")
+                    }
+                }
+            }
+
+            item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
@@ -175,7 +272,7 @@ fun DataPegawaiScreen(
                             )
                         }
 
-                        Spacer(modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(16.dp))
 
                         Column {
                             Text(
@@ -189,7 +286,7 @@ fun DataPegawaiScreen(
                             Spacer(modifier = Modifier.height(3.dp))
 
                             Text(
-                                text = "${pegawaiList.size}",
+                                text = totalPegawai.toString(),
                                 style = MaterialTheme.typography.headlineLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimary
@@ -206,8 +303,6 @@ fun DataPegawaiScreen(
                     }
                 }
             }
-
-            // JUDUL
 
             item {
                 Column {
@@ -226,8 +321,6 @@ fun DataPegawaiScreen(
                     )
                 }
             }
-
-            // PENCARIAN
 
             item {
                 OutlinedTextField(
@@ -250,8 +343,6 @@ fun DataPegawaiScreen(
                 )
             }
 
-            // HASIL
-
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -265,7 +356,7 @@ fun DataPegawaiScreen(
                     )
 
                     Text(
-                        text = "${filteredList.size} pegawai",
+                        text = "$jumlahDitemukan pegawai",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
@@ -273,9 +364,53 @@ fun DataPegawaiScreen(
                 }
             }
 
-            // DAFTAR
+            if (isLoading) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(30.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
+            } else if (errorMessage.isNotBlank() && !showDialog) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = errorMessage,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
 
-            if (filteredList.isEmpty()) {
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            TextButton(
+                                onClick = {
+                                    scope.launch {
+                                        loadPegawai(search)
+                                    }
+                                }
+                            ) {
+                                Text("Coba Lagi")
+                            }
+                        }
+                    }
+                }
+            } else if (pegawaiList.isEmpty() && !isLoading) {
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -318,11 +453,11 @@ fun DataPegawaiScreen(
             }
 
             items(
-                items = filteredList,
+                items = pegawaiList,
                 key = { it.id }
             ) { pegawai ->
 
-                val initials = pegawai.nama
+                val initials = pegawai.namaLengkap
                     .trim()
                     .split(" ")
                     .take(2)
@@ -335,9 +470,13 @@ fun DataPegawaiScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            navController.navigate(
-                                Screen.DetailPegawai.route
-                            )
+                            val idPegawai = pegawai.id.toIntOrNull()
+
+                            if (idPegawai != null && idPegawai > 0) {
+                                navController.navigate(
+                                    Screen.DetailPegawai.createRoute(idPegawai)
+                                )
+                            }
                         },
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
@@ -363,20 +502,20 @@ fun DataPegawaiScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = initials,
+                                text = initials.ifBlank { "P" },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }
 
-                        Spacer(modifier = Modifier.size(12.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
 
                         Column(
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(
-                                text = pegawai.nama,
+                                text = pegawai.namaLengkap,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
@@ -393,7 +532,7 @@ fun DataPegawaiScreen(
                                     modifier = Modifier.size(15.dp)
                                 )
 
-                                Spacer(modifier = Modifier.size(6.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
 
                                 Text(
                                     text = "NIK: ${pegawai.nik}",
@@ -414,7 +553,7 @@ fun DataPegawaiScreen(
                                     modifier = Modifier.size(15.dp)
                                 )
 
-                                Spacer(modifier = Modifier.size(6.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
 
                                 Text(
                                     text = pegawai.jabatan,
@@ -422,6 +561,18 @@ fun DataPegawaiScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+
+                            Spacer(modifier = Modifier.height(5.dp))
+
+                            Text(
+                                text = "Status: ${pegawai.status}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (pegawai.status.equals("aktif", true)) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                }
+                            )
                         }
                     }
                 }
@@ -433,13 +584,13 @@ fun DataPegawaiScreen(
         }
     }
 
-    // TAMBAH PEGAWAI
-
     if (showDialog) {
         AlertDialog(
             onDismissRequest = {
-                showDialog = false
-                resetForm()
+                if (!isSaving) {
+                    showDialog = false
+                    resetForm()
+                }
             },
             title = {
                 Text(
@@ -450,11 +601,13 @@ fun DataPegawaiScreen(
             },
             text = {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Lengkapi informasi pegawai berikut.",
+                        text = "Lengkapi informasi akun Pegawai berikut.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -465,9 +618,7 @@ fun DataPegawaiScreen(
                             namaBaru = it
                             errorMessage = ""
                         },
-                        label = {
-                            Text("Nama Lengkap")
-                        },
+                        label = { Text("Nama Lengkap") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)
@@ -476,14 +627,36 @@ fun DataPegawaiScreen(
                     OutlinedTextField(
                         value = nikBaru,
                         onValueChange = {
-                            nikBaru = it.filter { char ->
+                            nikBaru = it
+                            errorMessage = ""
+                        },
+                        label = { Text("NIK") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = nomorWhatsappBaru,
+                        onValueChange = {
+                            nomorWhatsappBaru = it.filter { char ->
                                 char.isDigit()
                             }
                             errorMessage = ""
                         },
-                        label = {
-                            Text("NIK")
+                        label = { Text("Nomor WhatsApp") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = emailBaru,
+                        onValueChange = {
+                            emailBaru = it
+                            errorMessage = ""
                         },
+                        label = { Text("Email (opsional)") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)
@@ -495,12 +668,52 @@ fun DataPegawaiScreen(
                             jabatanBaru = it
                             errorMessage = ""
                         },
-                        label = {
-                            Text("Jabatan")
-                        },
+                        label = { Text("Jabatan") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = wilayahBaru,
+                        onValueChange = {
+                            wilayahBaru = it
+                            errorMessage = ""
+                        },
+                        label = { Text("Wilayah (opsional)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = alamatBaru,
+                        onValueChange = {
+                            alamatBaru = it
+                            errorMessage = ""
+                        },
+                        label = { Text("Alamat (opsional)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = passwordBaru,
+                        onValueChange = {
+                            passwordBaru = it
+                            errorMessage = ""
+                        },
+                        label = { Text("Password Akun") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    Text(
+                        text = "Password minimal 6 karakter.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     if (errorMessage.isNotBlank()) {
@@ -518,44 +731,74 @@ fun DataPegawaiScreen(
                         when {
                             namaBaru.isBlank() ||
                                     nikBaru.isBlank() ||
-                                    jabatanBaru.isBlank() -> {
-                                errorMessage = "Semua kolom wajib diisi."
+                                    nomorWhatsappBaru.isBlank() ||
+                                    jabatanBaru.isBlank() ||
+                                    passwordBaru.isBlank() -> {
+                                errorMessage = "Lengkapi semua kolom wajib."
                             }
 
-                            pegawaiList.any {
-                                it.nik == nikBaru.trim()
-                            } -> {
-                                errorMessage = "NIK sudah terdaftar."
+                            passwordBaru.length < 6 -> {
+                                errorMessage = "Password minimal 6 karakter."
                             }
 
                             else -> {
-                                val nextId =
-                                    (pegawaiList.maxOfOrNull { it.id } ?: 0) + 1
+                                scope.launch {
+                                    isSaving = true
+                                    errorMessage = ""
 
-                                pegawaiList.add(
-                                    PegawaiDummy(
-                                        id = nextId,
-                                        nama = namaBaru.trim(),
-                                        nik = nikBaru.trim(),
-                                        jabatan = jabatanBaru.trim()
-                                    )
-                                )
+                                    try {
+                                        val response = ApiService.tambahPegawai(
+                                            context = context,
+                                            nik = nikBaru,
+                                            namaLengkap = namaBaru,
+                                            nomorWhatsapp = nomorWhatsappBaru,
+                                            email = emailBaru,
+                                            jabatan = jabatanBaru,
+                                            wilayah = wilayahBaru,
+                                            alamat = alamatBaru,
+                                            password = passwordBaru
+                                        )
 
-                                showDialog = false
-                                resetForm()
+                                        if (!response.success) {
+                                            errorMessage = response.message
+                                        } else {
+                                            showDialog = false
+                                            resetForm()
+                                            search = ""
+                                            loadPegawai("")
+                                        }
+
+                                    } catch (e: Exception) {
+                                        errorMessage = e.message
+                                            ?: "Gagal menambahkan Pegawai."
+                                    } finally {
+                                        isSaving = false
+                                    }
+                                }
                             }
                         }
-                    }
+                    },
+                    enabled = !isSaving
                 ) {
-                    Text("Simpan")
+                    if (isSaving) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text("Simpan")
+                    }
                 }
             },
             dismissButton = {
                 TextButton(
                     onClick = {
-                        showDialog = false
-                        resetForm()
-                    }
+                        if (!isSaving) {
+                            showDialog = false
+                            resetForm()
+                        }
+                    },
+                    enabled = !isSaving
                 ) {
                     Text("Batal")
                 }

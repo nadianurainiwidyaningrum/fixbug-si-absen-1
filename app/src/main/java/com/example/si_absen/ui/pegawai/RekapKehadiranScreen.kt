@@ -1,29 +1,38 @@
-package com.example.si_absen.ui.pegawai
+
+package com.example.siabsen.ui.Pegawai
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.EventBusy
-import androidx.compose.material.icons.filled.HealthAndSafety
-import androidx.compose.material.icons.filled.Percent
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Warning
+
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+
+import com.example.si_absen.ui.data.ApiService
+
+import java.text.SimpleDateFormat
+import java.util.Locale
+
 data class RekapStatistik(
     val title: String,
     val value: String,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector
+    val icon: ImageVector
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -31,15 +40,114 @@ data class RekapStatistik(
 fun RekapKehadiranScreen() {
 
     val colorScheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
+
+    var totalHariHadir by remember {
+        mutableIntStateOf(0)
+    }
+
+    var totalMasuk by remember {
+        mutableIntStateOf(0)
+    }
+
+    var totalPulang by remember {
+        mutableIntStateOf(0)
+    }
+
+    var totalKegiatan by remember {
+        mutableIntStateOf(0)
+    }
+
+    var periode by remember {
+        mutableStateOf("")
+    }
+
+    var loading by remember {
+        mutableStateOf(true)
+    }
+
+    var errorMessage by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    var reloadKey by remember {
+        mutableIntStateOf(0)
+    }
+
+    // =====================================================
+    // AMBIL REKAP DARI DATABASE
+    // =====================================================
+
+    LaunchedEffect(reloadKey) {
+
+        loading = true
+        errorMessage = null
+
+        try {
+
+            val response = ApiService.getRiwayatPegawai(context)
+
+            val rekap = response.optJSONObject("rekap_bulanan")
+
+            totalHariHadir = rekap?.optInt(
+                "total_hari_hadir", 0
+            ) ?: 0
+
+            totalMasuk = rekap?.optInt(
+                "total_masuk", 0
+            ) ?: 0
+
+            totalPulang = rekap?.optInt(
+                "total_pulang", 0
+            ) ?: 0
+
+            totalKegiatan = rekap?.optInt(
+                "total_kegiatan", 0
+            ) ?: 0
+
+            periode = response.optString("periode", "")
+
+        } catch (e: Exception) {
+
+            errorMessage = e.message
+                ?: "Gagal mengambil data rekap kehadiran."
+
+        } finally {
+
+            loading = false
+        }
+    }
+
+    // =====================================================
+    // DATA STATISTIK
+    // =====================================================
 
     val statistik = listOf(
-        RekapStatistik("Hadir", "22 Hari", Icons.Default.CheckCircle),
-        RekapStatistik("Terlambat", "2 Hari", Icons.Default.Schedule),
-        RekapStatistik("Izin", "1 Hari", Icons.Default.EventBusy),
-        RekapStatistik("Sakit", "0 Hari", Icons.Default.HealthAndSafety),
-        RekapStatistik("Alpa", "0 Hari", Icons.Default.Warning),
-        RekapStatistik("Persentase", "92%", Icons.Default.Percent)
+        RekapStatistik(
+            title = "Hari Hadir",
+            value = "$totalHariHadir Hari",
+            icon = Icons.Default.CheckCircle
+        ),
+        RekapStatistik(
+            title = "Absen Masuk",
+            value = "$totalMasuk Kali",
+            icon = Icons.Default.Event
+        ),
+        RekapStatistik(
+            title = "Absen Pulang",
+            value = "$totalPulang Kali",
+            icon = Icons.Default.Schedule
+        ),
+        RekapStatistik(
+            title = "Kegiatan",
+            value = "$totalKegiatan Kali",
+            icon = Icons.Default.Groups
+        )
     )
+
+    // =====================================================
+    // TAMPILAN UTAMA
+    // =====================================================
 
     Scaffold(
         containerColor = colorScheme.background,
@@ -47,6 +155,7 @@ fun RekapKehadiranScreen() {
             TopAppBar(
                 title = {
                     Column {
+
                         Text(
                             text = "Rekap Kehadiran",
                             fontWeight = FontWeight.Bold
@@ -75,9 +184,12 @@ fun RekapKehadiranScreen() {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
 
-            // HEADER
+            // =================================================
+            // HEADER REKAP
+            // =================================================
 
             item {
+
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
@@ -85,6 +197,7 @@ fun RekapKehadiranScreen() {
                         containerColor = colorScheme.primary
                     )
                 ) {
+
                     Column(
                         modifier = Modifier.padding(20.dp)
                     ) {
@@ -92,15 +205,19 @@ fun RekapKehadiranScreen() {
                         Row(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .background(
-                                        color = colorScheme.onPrimary.copy(alpha = 0.15f),
+                                        color = colorScheme.onPrimary.copy(
+                                            alpha = 0.15f
+                                        ),
                                         shape = RoundedCornerShape(14.dp)
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
+
                                 Icon(
                                     imageVector = Icons.Default.Assessment,
                                     contentDescription = null,
@@ -112,6 +229,7 @@ fun RekapKehadiranScreen() {
                             Spacer(modifier = Modifier.width(12.dp))
 
                             Column {
+
                                 Text(
                                     text = "Rekap Kehadiran",
                                     style = MaterialTheme.typography.titleMedium,
@@ -120,54 +238,53 @@ fun RekapKehadiranScreen() {
                                 )
 
                                 Text(
-                                    text = "September 2026",
+                                    text = rekapFormatPeriode(periode),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = colorScheme.onPrimary.copy(alpha = 0.85f)
+                                    color = colorScheme.onPrimary.copy(
+                                        alpha = 0.85f
+                                    )
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(20.dp))
+                        Spacer(modifier = Modifier.height(22.dp))
 
                         Text(
-                            text = "92%",
+                            text = if (loading) "-" else "$totalHariHadir",
                             style = MaterialTheme.typography.displaySmall,
                             fontWeight = FontWeight.Bold,
                             color = colorScheme.onPrimary
                         )
 
                         Text(
-                            text = "Persentase Kehadiran",
+                            text = "Total Hari Hadir",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = colorScheme.onPrimary.copy(alpha = 0.9f)
-                        )
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        LinearProgressIndicator(
-                            progress = { 0.92f },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp),
-                            color = colorScheme.onPrimary,
-                            trackColor = colorScheme.onPrimary.copy(alpha = 0.20f)
+                            color = colorScheme.onPrimary.copy(
+                                alpha = 0.9f
+                            )
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
 
                         Text(
-                            text = "22 hari hadir dari total hari kerja",
+                            text = "Jumlah hari kehadiran yang tercatat pada periode ini.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = colorScheme.onPrimary.copy(alpha = 0.85f)
+                            color = colorScheme.onPrimary.copy(
+                                alpha = 0.85f
+                            )
                         )
                     }
                 }
             }
 
-            // STATISTIK
+            // =================================================
+            // JUDUL STATISTIK
+            // =================================================
 
             item {
+
                 Column {
+
                     Text(
                         text = "Statistik Kehadiran",
                         style = MaterialTheme.typography.titleMedium,
@@ -184,84 +301,197 @@ fun RekapKehadiranScreen() {
                 }
             }
 
-            items(
-                items = statistik.chunked(2)
-            ) { rowItems ->
+            // =================================================
+            // LOADING
+            // =================================================
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    rowItems.forEach { item ->
+            if (loading) {
 
-                        StatistikRekapCard(
-                            statistik = item,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                item {
 
-                    if (rowItems.size == 1) {
-                        Spacer(
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-
-            // STATUS
-
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = colorScheme.surface
-                    ),
-                    elevation = CardDefaults.cardElevation(
-                        defaultElevation = 1.dp
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 30.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "Status Kehadiran",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
 
-                        StatusRekapRow(
-                            label = "Kehadiran",
-                            value = "Baik"
-                        )
+                            CircularProgressIndicator()
 
-                        StatusRekapRow(
-                            label = "Ketepatan waktu",
-                            value = "Baik"
-                        )
+                            Spacer(modifier = Modifier.height(12.dp))
 
-                        StatusRekapRow(
-                            label = "Kelengkapan absensi",
-                            value = "Lengkap"
+                            Text(
+                                text = "Memuat rekap kehadiran...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+            } else if (errorMessage != null) {
+
+                // =================================================
+                // ERROR
+                // =================================================
+
+                item {
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = colorScheme.errorContainer
                         )
+                    ) {
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+
+                            Text(
+                                text = "Gagal Memuat Rekap",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colorScheme.onErrorContainer
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Text(
+                                text = errorMessage ?: "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colorScheme.onErrorContainer
+                            )
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            Button(
+                                onClick = {
+                                    reloadKey++
+                                }
+                            ) {
+
+                                Text("Coba Lagi")
+                            }
+                        }
+                    }
+                }
+
+            } else {
+
+                // =================================================
+                // KARTU STATISTIK
+                // =================================================
+
+                items(
+                    items = statistik.chunked(2)
+                ) { rowItems ->
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+
+                        rowItems.forEach { item ->
+
+                            StatistikRekapCard(
+                                statistik = item,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        if (rowItems.size == 1) {
+
+                            Spacer(
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
+                // =============================================
+                // STATUS DATA
+                // =============================================
+
+                item {
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = colorScheme.surface
+                        ),
+                        elevation = CardDefaults.cardElevation(
+                            defaultElevation = 1.dp
+                        )
+                    ) {
+
+                        Column(
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+
+                            Text(
+                                text = "Informasi Rekap",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            StatusRekapRow(
+                                label = "Periode",
+                                value = rekapFormatPeriode(periode)
+                            )
+
+                            StatusRekapRow(
+                                label = "Hari hadir",
+                                value = "$totalHariHadir hari"
+                            )
+
+                            StatusRekapRow(
+                                label = "Absensi masuk",
+                                value = "$totalMasuk kali"
+                            )
+
+                            StatusRekapRow(
+                                label = "Absensi pulang",
+                                value = "$totalPulang kali"
+                            )
+
+                            StatusRekapRow(
+                                label = "Kegiatan",
+                                value = "$totalKegiatan kali"
+                            )
+                        }
                     }
                 }
             }
 
+            // =================================================
             // KETERANGAN
+            // =================================================
 
             item {
+
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                     color = colorScheme.surfaceVariant
                 ) {
+
                     Row(
                         modifier = Modifier.padding(16.dp),
                         verticalAlignment = Alignment.Top
                     ) {
+
                         Icon(
                             imageVector = Icons.Default.Assessment,
                             contentDescription = null,
@@ -272,6 +502,7 @@ fun RekapKehadiranScreen() {
                         Spacer(modifier = Modifier.width(10.dp))
 
                         Column {
+
                             Text(
                                 text = "Keterangan",
                                 style = MaterialTheme.typography.titleSmall,
@@ -281,7 +512,7 @@ fun RekapKehadiranScreen() {
                             Spacer(modifier = Modifier.height(5.dp))
 
                             Text(
-                                text = "Data rekap dihitung berdasarkan absensi masuk, absensi pulang, dan validasi kegiatan selama periode berjalan.",
+                                text = "Data rekap dihitung berdasarkan catatan absensi yang tersimpan di database SI Absen pada periode yang dipilih oleh sistem.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant
                             )
@@ -297,11 +528,16 @@ fun RekapKehadiranScreen() {
     }
 }
 
+// =========================================================
+// KARTU STATISTIK
+// =========================================================
+
 @Composable
 private fun StatistikRekapCard(
     statistik: RekapStatistik,
     modifier: Modifier = Modifier
 ) {
+
     val colorScheme = MaterialTheme.colorScheme
 
     Card(
@@ -314,9 +550,11 @@ private fun StatistikRekapCard(
             defaultElevation = 1.dp
         )
     ) {
+
         Column(
             modifier = Modifier.padding(14.dp)
         ) {
+
             Box(
                 modifier = Modifier
                     .size(38.dp)
@@ -326,6 +564,7 @@ private fun StatistikRekapCard(
                     ),
                 contentAlignment = Alignment.Center
             ) {
+
                 Icon(
                     imageVector = statistik.icon,
                     contentDescription = null,
@@ -353,40 +592,72 @@ private fun StatistikRekapCard(
     }
 }
 
+// =========================================================
+// BARIS INFORMASI REKAP
+// =========================================================
+
 @Composable
 private fun StatusRekapRow(
     label: String,
     value: String
 ) {
+
     val colorScheme = MaterialTheme.colorScheme
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(vertical = 7.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
+
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             color = colorScheme.onSurfaceVariant
         )
 
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = colorScheme.primaryContainer
-        ) {
-            Text(
-                text = value,
-                modifier = Modifier.padding(
-                    horizontal = 10.dp,
-                    vertical = 5.dp
-                ),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = colorScheme.primary
-            )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Bold,
+            color = colorScheme.primary
+        )
+    }
+}
+
+// =========================================================
+// FORMAT PERIODE
+// =========================================================
+
+private fun rekapFormatPeriode(periode: String): String {
+
+    if (periode.isBlank()) {
+        return "Periode kehadiran"
+    }
+
+    return try {
+
+        val inputFormat = SimpleDateFormat(
+            "yyyy-MM",
+            Locale.US
+        )
+
+        val outputFormat = SimpleDateFormat(
+            "MMMM yyyy",
+            Locale("id", "ID")
+        )
+
+        val date = inputFormat.parse(periode)
+
+        if (date != null) {
+            outputFormat.format(date)
+        } else {
+            periode
         }
+
+    } catch (e: Exception) {
+        periode
     }
 }

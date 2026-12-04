@@ -23,7 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 @Composable
 fun TambahPengumumanScreen() {
 
-    val context = LocalContext.current
+    val context = LocalContext.current 
 
     var judul by remember {
         mutableStateOf("")

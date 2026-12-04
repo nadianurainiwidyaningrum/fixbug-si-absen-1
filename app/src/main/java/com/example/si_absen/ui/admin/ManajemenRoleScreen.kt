@@ -1,3 +1,4 @@
+
 package com.example.si_absen.ui.admin
 
 import androidx.compose.foundation.background
@@ -12,14 +13,17 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.si_absen.ui.data.ApiService
+import kotlinx.coroutines.launch
 
 data class RoleItem(
     val namaRole: String,
@@ -31,27 +35,62 @@ data class RoleItem(
 @Composable
 fun ManajemenRoleScreen() {
 
-    val roleList = remember {
-        listOf(
-            RoleItem(
-                namaRole = "Admin",
-                jumlahUser = "1 User",
-                deskripsi = "Mengelola seluruh sistem aplikasi"
-            ),
-            RoleItem(
-                namaRole = "Pegawai",
-                jumlahUser = "35 User",
-                deskripsi = "Melakukan absensi dan kegiatan harian"
-            ),
-            RoleItem(
-                namaRole = "Dukuh",
-                jumlahUser = "8 User",
-                deskripsi = "Mengelola wilayah dan kegiatan dusun"
-            )
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var jumlahPegawai by remember { mutableIntStateOf(0) }
+    var jumlahDukuh by remember { mutableIntStateOf(0) }
+
+    var isLoading by remember { mutableStateOf(true) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    // Admin sementara mengikuti jumlah akun yang telah dikonfigurasi.
+    val jumlahAdmin = 1
+
+    val totalUser = jumlahAdmin + jumlahPegawai + jumlahDukuh
+
+    val roleList = listOf(
+        RoleItem(
+            namaRole = "Admin",
+            jumlahUser = "$jumlahAdmin User",
+            deskripsi = "Mengelola seluruh sistem aplikasi"
+        ),
+        RoleItem(
+            namaRole = "Pegawai",
+            jumlahUser = "$jumlahPegawai User",
+            deskripsi = "Melakukan absensi dan kegiatan harian"
+        ),
+        RoleItem(
+            namaRole = "Dukuh",
+            jumlahUser = "$jumlahDukuh User",
+            deskripsi = "Mengelola wilayah dan kegiatan dusun"
         )
+    )
+
+    fun muatDataRole() {
+        scope.launch {
+            isLoading = true
+            errorMessage = null
+
+            try {
+                val dataPegawai = ApiService.getDataPegawai(context)
+                val dataDukuh = ApiService.getDataDukuh(context)
+
+                jumlahPegawai = dataPegawai.total
+                jumlahDukuh = dataDukuh.total
+
+            } catch (e: Exception) {
+                errorMessage = e.message
+                    ?: "Gagal mengambil data role dari server."
+            } finally {
+                isLoading = false
+            }
+        }
     }
 
-    val totalUser = 44
+    LaunchedEffect(Unit) {
+        muatDataRole()
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -69,6 +108,17 @@ fun ManajemenRoleScreen() {
                             text = "Hak akses pengguna sistem",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = { muatDataRole() },
+                        enabled = !isLoading
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Muat ulang"
                         )
                     }
                 }
@@ -152,7 +202,7 @@ fun ManajemenRoleScreen() {
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             RoleSummaryItem(
-                                jumlah = roleList.size.toString(),
+                                jumlah = "3",
                                 label = "Role Aktif"
                             )
 
@@ -165,7 +215,55 @@ fun ManajemenRoleScreen() {
                 }
             }
 
-            // DAFTAR
+            // STATUS LOADING
+            if (isLoading) {
+                item {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp)
+                    )
+
+                    Text(
+                        text = "Memuat data pengguna...",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // ERROR
+            if (errorMessage != null) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer
+                        ),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+                            Text(
+                                text = errorMessage.orEmpty(),
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            TextButton(
+                                onClick = { muatDataRole() }
+                            ) {
+                                Text("Coba Lagi")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // DAFTAR ROLE
             item {
                 Column {
                     Text(
@@ -214,7 +312,7 @@ fun ManajemenRoleScreen() {
                         Spacer(modifier = Modifier.width(10.dp))
 
                         Text(
-                            text = "Setiap role memiliki akses fitur yang berbeda sesuai dengan tanggung jawab pengguna dalam sistem.",
+                            text = "Setiap role memiliki akses fitur yang berbeda sesuai dengan tanggung jawab pengguna dalam sistem. Jumlah Pegawai dan Dukuh diperbarui berdasarkan data dari server.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

@@ -1,4 +1,4 @@
-package com.example.si_absen.ui.pegawai
+package com.example.siabsen.ui.Pegawai
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -16,10 +16,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.si_absen.ui.data.ApiService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class NotifikasiItem(
+    val id: String,
     val judul: String,
     val pesan: String,
     val tanggal: String,
@@ -32,35 +38,113 @@ data class NotifikasiItem(
 @Composable
 fun NotifikasiScreen() {
 
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
     var data by remember {
-        mutableStateOf(
-            listOf(
-                NotifikasiItem(
-                    judul = "Absen Berhasil",
-                    pesan = "Absensi masuk Anda berhasil tercatat.",
-                    tanggal = "10 Sep 2026",
-                    waktu = "07:28 WIB",
-                    tipe = "Absensi",
-                    sudahDibaca = false
-                ),
-                NotifikasiItem(
-                    judul = "Jangan lupa absen pulang",
-                    pesan = "Pastikan melakukan absensi pulang sebelum meninggalkan kantor.",
-                    tanggal = "10 Sep 2026",
-                    waktu = "15:30 WIB",
-                    tipe = "Pengingat",
-                    sudahDibaca = false
-                ),
-                NotifikasiItem(
-                    judul = "Pengumuman Kalurahan",
-                    pesan = "Terdapat pengumuman baru dari Kalurahan Purwobinangun.",
-                    tanggal = "09 Sep 2026",
-                    waktu = "10:15 WIB",
-                    tipe = "Pengumuman",
-                    sudahDibaca = true
+        mutableStateOf<List<NotifikasiItem>>(emptyList())
+    }
+
+    var isLoading by remember {
+        mutableStateOf(true)
+    }
+
+    var isRefreshing by remember {
+        mutableStateOf(false)
+    }
+
+    var errorMessage by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    var notifikasiSedangDiproses by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    fun muatNotifikasi() {
+        scope.launch {
+            isLoading = data.isEmpty()
+            isRefreshing = data.isNotEmpty()
+            errorMessage = null
+
+            try {
+                val hasil = withContext(Dispatchers.IO) {
+                    ApiService.getNotifikasi(context)
+                }
+
+                data = hasil.map { item ->
+                    NotifikasiItem(
+                        id = item.id,
+                        judul = item.judul,
+                        pesan = item.pesan,
+                        tanggal = item.tanggal,
+                        waktu = item.waktu,
+                        tipe = item.tipe,
+                        sudahDibaca = item.sudahDibaca
+                    )
+                }
+
+            } catch (e: Exception) {
+                errorMessage = e.message
+                    ?: "Gagal mengambil data notifikasi."
+            } finally {
+                isLoading = false
+                isRefreshing = false
+            }
+        }
+    }
+
+    fun tandaiSudahDibaca(item: NotifikasiItem) {
+        if (item.sudahDibaca) return
+        if (notifikasiSedangDiproses != null) return
+        if (item.id.toLongOrNull() == null || item.id.toLong() <= 0L) {
+            scope.launch {
+                snackbarHostState.showSnackbar(
+                    "ID notifikasi tidak valid."
                 )
-            )
-        )
+            }
+            return
+        }
+
+        scope.launch {
+            notifikasiSedangDiproses = item.id
+
+            try {
+                val response = withContext(Dispatchers.IO) {
+                    ApiService.tandaiNotifikasiDibaca(
+                        context,
+                        item.id
+                    )
+                }
+
+                if (response.success) {
+                    data = data.map { notification ->
+                        if (notification.id == item.id) {
+                            notification.copy(sudahDibaca = true)
+                        } else {
+                            notification
+                        }
+                    }
+                } else {
+                    snackbarHostState.showSnackbar(
+                        response.message
+                            ?: "Gagal memperbarui status notifikasi."
+                    )
+                }
+
+            } catch (e: Exception) {
+                snackbarHostState.showSnackbar(
+                    e.message ?: "Gagal menghubungi server."
+                )
+            } finally {
+                notifikasiSedangDiproses = null
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        muatNotifikasi()
     }
 
     val jumlahBelumDibaca = data.count {
@@ -69,6 +153,9 @@ fun NotifikasiScreen() {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState)
+        },
         topBar = {
             TopAppBar(
                 title = {
@@ -82,6 +169,17 @@ fun NotifikasiScreen() {
                             text = "Informasi dan pemberitahuan",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = { muatNotifikasi() },
+                        enabled = !isLoading && !isRefreshing
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Notifications,
+                            contentDescription = "Muat ulang notifikasi"
                         )
                     }
                 }
@@ -102,9 +200,7 @@ fun NotifikasiScreen() {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
 
-            // HEADER
             item {
-
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
@@ -112,12 +208,10 @@ fun NotifikasiScreen() {
                         containerColor = MaterialTheme.colorScheme.primary
                     )
                 ) {
-
                     Row(
                         modifier = Modifier.padding(20.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-
                         Box(
                             modifier = Modifier
                                 .size(50.dp)
@@ -129,7 +223,6 @@ fun NotifikasiScreen() {
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
-
                             Icon(
                                 imageVector = Icons.Default.Notifications,
                                 contentDescription = null,
@@ -138,14 +231,11 @@ fun NotifikasiScreen() {
                             )
                         }
 
-                        Spacer(
-                            modifier = Modifier.width(14.dp)
-                        )
+                        Spacer(modifier = Modifier.width(14.dp))
 
                         Column(
                             modifier = Modifier.weight(1f)
                         ) {
-
                             Text(
                                 text = "Pusat Notifikasi",
                                 color = MaterialTheme.colorScheme.onPrimary,
@@ -153,9 +243,7 @@ fun NotifikasiScreen() {
                                 fontWeight = FontWeight.Bold
                             )
 
-                            Spacer(
-                                modifier = Modifier.height(3.dp)
-                            )
+                            Spacer(modifier = Modifier.height(3.dp))
 
                             Text(
                                 text = "Informasi terbaru untuk Anda",
@@ -167,14 +255,12 @@ fun NotifikasiScreen() {
                         }
 
                         if (jumlahBelumDibaca > 0) {
-
                             Surface(
                                 shape = RoundedCornerShape(50),
                                 color = MaterialTheme.colorScheme.onPrimary.copy(
                                     alpha = 0.15f
                                 )
                             ) {
-
                                 Text(
                                     text = "$jumlahBelumDibaca baru",
                                     modifier = Modifier.padding(
@@ -191,9 +277,7 @@ fun NotifikasiScreen() {
                 }
             }
 
-            // JUDUL
             item {
-
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -204,7 +288,6 @@ fun NotifikasiScreen() {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-
                     Text(
                         text = "Notifikasi Terbaru",
                         style = MaterialTheme.typography.titleMedium,
@@ -219,26 +302,76 @@ fun NotifikasiScreen() {
                 }
             }
 
-            // LIST
-            if (data.isEmpty()) {
-
+            if (isLoading) {
                 item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        CircularProgressIndicator()
 
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Text("Memuat notifikasi...")
+                    }
+                }
+            }
+
+            if (isRefreshing) {
+                item {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            if (!isLoading && errorMessage != null) {
+                item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surface
+                            containerColor = MaterialTheme.colorScheme.errorContainer
                         )
                     ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = errorMessage ?: "Terjadi kesalahan.",
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
 
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Button(
+                                onClick = { muatNotifikasi() }
+                            ) {
+                                Text("Coba Lagi")
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!isLoading && errorMessage == null && data.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(32.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-
                             Icon(
                                 imageVector = Icons.Default.Notifications,
                                 contentDescription = null,
@@ -246,9 +379,7 @@ fun NotifikasiScreen() {
                                 modifier = Modifier.size(48.dp)
                             )
 
-                            Spacer(
-                                modifier = Modifier.height(12.dp)
-                            )
+                            Spacer(modifier = Modifier.height(12.dp))
 
                             Text(
                                 text = "Belum ada notifikasi",
@@ -256,9 +387,7 @@ fun NotifikasiScreen() {
                                 fontWeight = FontWeight.Bold
                             )
 
-                            Spacer(
-                                modifier = Modifier.height(4.dp)
-                            )
+                            Spacer(modifier = Modifier.height(4.dp))
 
                             Text(
                                 text = "Notifikasi baru akan muncul di sini.",
@@ -268,42 +397,25 @@ fun NotifikasiScreen() {
                         }
                     }
                 }
+            }
 
-            } else {
-
+            if (!isLoading && errorMessage == null) {
                 items(
                     items = data,
-                    key = {
-                        "${it.judul}_${it.tanggal}_${it.waktu}"
-                    }
+                    key = { it.id }
                 ) { item ->
 
                     NotifikasiCard(
                         item = item,
+                        isProcessing = notifikasiSedangDiproses == item.id,
                         onClick = {
-
-                            data = data.map { notification ->
-
-                                if (
-                                    notification.judul == item.judul &&
-                                    notification.tanggal == item.tanggal &&
-                                    notification.waktu == item.waktu
-                                ) {
-                                    notification.copy(
-                                        sudahDibaca = true
-                                    )
-                                } else {
-                                    notification
-                                }
-                            }
+                            tandaiSudahDibaca(item)
                         }
                     )
                 }
             }
 
-            // INFO
             item {
-
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -313,12 +425,10 @@ fun NotifikasiScreen() {
                         containerColor = MaterialTheme.colorScheme.surfaceVariant
                     )
                 ) {
-
                     Row(
                         modifier = Modifier.padding(16.dp),
                         verticalAlignment = Alignment.Top
                     ) {
-
                         Icon(
                             imageVector = Icons.Default.Notifications,
                             contentDescription = null,
@@ -326,21 +436,16 @@ fun NotifikasiScreen() {
                             modifier = Modifier.size(21.dp)
                         )
 
-                        Spacer(
-                            modifier = Modifier.width(12.dp)
-                        )
+                        Spacer(modifier = Modifier.width(12.dp))
 
                         Column {
-
                             Text(
                                 text = "Informasi",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
 
-                            Spacer(
-                                modifier = Modifier.height(5.dp)
-                            )
+                            Spacer(modifier = Modifier.height(5.dp))
 
                             Text(
                                 text = "Notifikasi berisi informasi absensi, pengingat, pengumuman, dan aktivitas Kalurahan Purwobinangun.",
@@ -358,6 +463,7 @@ fun NotifikasiScreen() {
 @Composable
 private fun NotifikasiCard(
     item: NotifikasiItem,
+    isProcessing: Boolean,
     onClick: () -> Unit
 ) {
 
@@ -406,7 +512,6 @@ private fun NotifikasiCard(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
@@ -419,9 +524,7 @@ private fun NotifikasiCard(
                 )
             }
 
-            Spacer(
-                modifier = Modifier.width(12.dp)
-            )
+            Spacer(modifier = Modifier.width(12.dp))
 
             Column(
                 modifier = Modifier.weight(1f)
@@ -431,7 +534,6 @@ private fun NotifikasiCard(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Top
                 ) {
-
                     Text(
                         text = item.judul,
                         style = MaterialTheme.typography.titleSmall,
@@ -444,10 +546,7 @@ private fun NotifikasiCard(
                     )
 
                     if (!item.sudahDibaca) {
-
-                        Spacer(
-                            modifier = Modifier.width(8.dp)
-                        )
+                        Spacer(modifier = Modifier.width(8.dp))
 
                         Box(
                             modifier = Modifier
@@ -460,9 +559,7 @@ private fun NotifikasiCard(
                     }
                 }
 
-                Spacer(
-                    modifier = Modifier.height(5.dp)
-                )
+                Spacer(modifier = Modifier.height(5.dp))
 
                 Text(
                     text = item.pesan,
@@ -470,14 +567,11 @@ private fun NotifikasiCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Spacer(
-                    modifier = Modifier.height(8.dp)
-                )
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-
                     Icon(
                         imageVector = Icons.Default.Schedule,
                         contentDescription = null,
@@ -485,9 +579,7 @@ private fun NotifikasiCard(
                         modifier = Modifier.size(14.dp)
                     )
 
-                    Spacer(
-                        modifier = Modifier.width(4.dp)
-                    )
+                    Spacer(modifier = Modifier.width(4.dp))
 
                     Text(
                         text = "${item.tanggal} • ${item.waktu}",
@@ -495,15 +587,12 @@ private fun NotifikasiCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    Spacer(
-                        modifier = Modifier.width(8.dp)
-                    )
+                    Spacer(modifier = Modifier.width(8.dp))
 
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = MaterialTheme.colorScheme.surfaceVariant
                     ) {
-
                         Text(
                             text = item.tipe,
                             modifier = Modifier.padding(
@@ -514,6 +603,14 @@ private fun NotifikasiCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+
+                if (isProcessing) {
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }

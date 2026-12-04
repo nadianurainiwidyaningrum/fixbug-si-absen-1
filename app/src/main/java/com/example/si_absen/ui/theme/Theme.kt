@@ -1,67 +1,53 @@
+
 package com.example.si_absen.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Color.Companion.White
+import androidx.compose.ui.platform.LocalContext
 
 private val LightColorScheme = lightColorScheme(
-    primary = PrimaryBlue,
-    secondary = SecondaryBlue,
+    primary = BluePrimary,
+    onPrimary = White,
+
+    secondary = BlueSecondary,
+    onSecondary = White,
+
+    tertiary = BlueTertiary,
 
     background = BackgroundLight,
-    surface = SurfaceLight,
-
-    surfaceVariant = Color(0xFFEFF3F8),
-
-    primaryContainer = Color(0xFFD6E7FF),
-    onPrimaryContainer = Color(0xFF00315C),
-
-    secondaryContainer = Color(0xFFD9E9FF),
-    onSecondaryContainer = Color(0xFF003258),
-
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-
     onBackground = TextPrimary,
+
+    surface = SurfaceLight,
     onSurface = TextPrimary,
-    onSurfaceVariant = TextSecondary,
 
-    outline = Color(0xFF9AA6B2),
-    outlineVariant = Color(0xFFD9E0E7),
-
-    error = ErrorRed,
-    onError = Color.White
+    error = ErrorColor,
+    onError = White
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFF90CAF9),
-    onPrimary = Color(0xFF003258),
+    primary = BlueDark,
+    onPrimary = BackgroundDark,
 
-    secondary = Color(0xFF90CAF9),
-    onSecondary = Color(0xFF003258),
+    secondary = BlueSecondary,
+    onSecondary = White,
 
-    background = Color(0xFF101418),
-    onBackground = Color(0xFFE7EDF3),
+    tertiary = BlueTertiary,
 
-    surface = Color(0xFF181D23),
-    onSurface = Color(0xFFE7EDF3),
+    background = BackgroundDark,
+    onBackground = TextPrimaryDark,
 
-    surfaceVariant = Color(0xFF252C34),
-    onSurfaceVariant = Color(0xFFB8C2CC),
+    surface = SurfaceDark,
+    onSurface = TextPrimaryDark,
 
-    primaryContainer = Color(0xFF174A78),
-    onPrimaryContainer = Color(0xFFD6E7FF),
-
-    secondaryContainer = Color(0xFF21435F),
-    onSecondaryContainer = Color(0xFFD9E9FF),
-
-    outline = Color(0xFF87929D),
-    outlineVariant = Color(0xFF3B444D),
-
-    error = Color(0xFFFFB4AB),
-    onError = Color(0xFF690005)
+    error = ErrorColor,
+    onError = White
 )
 
 @Composable
@@ -72,7 +58,7 @@ fun SiabsenTheme(
 ) {
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = androidx.compose.ui.platform.LocalContext.current
+            val context = LocalContext.current
 
             if (darkTheme) {
                 dynamicDarkColorScheme(context)
@@ -82,12 +68,13 @@ fun SiabsenTheme(
         }
 
         darkTheme -> DarkColorScheme
+
         else -> LightColorScheme
     }
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = Typography,
+        typography = SiabsenTypography,
         content = content
     )
 }

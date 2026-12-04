@@ -1,3 +1,4 @@
+
 package com.example.si_absen.ui.admin
 
 import androidx.compose.foundation.background
@@ -8,9 +9,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.AdminPanelSettings
-import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -27,10 +30,8 @@ import com.example.si_absen.ui.navigation.Screen
 fun PengaturanAdminScreen(
     navController: NavController
 ) {
-
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-
         topBar = {
             TopAppBar(
                 title = {
@@ -42,7 +43,7 @@ fun PengaturanAdminScreen(
                         )
 
                         Text(
-                            text = "Kelola sistem dan hak akses aplikasi",
+                            text = "Kelola konfigurasi dan administrasi sistem",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -55,23 +56,17 @@ fun PengaturanAdminScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    MaterialTheme.colorScheme.background
-                )
+                .background(MaterialTheme.colorScheme.background)
                 .padding(paddingValues),
-
             contentPadding = PaddingValues(
                 horizontal = 16.dp,
                 vertical = 16.dp
             ),
-
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
 
-            // HEADER
-
+            // HEADER ADMIN
             item {
-
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
@@ -79,14 +74,12 @@ fun PengaturanAdminScreen(
                         containerColor = MaterialTheme.colorScheme.primary
                     )
                 ) {
-
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(20.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-
                         Box(
                             modifier = Modifier
                                 .size(54.dp)
@@ -98,48 +91,30 @@ fun PengaturanAdminScreen(
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
-
                             Icon(
                                 imageVector = Icons.Default.AdminPanelSettings,
                                 contentDescription = null,
-                                modifier = Modifier.size(28.dp),
+                                modifier = Modifier.size(30.dp),
                                 tint = MaterialTheme.colorScheme.onPrimary
                             )
                         }
 
-                        Spacer(
-                            modifier = Modifier.width(14.dp)
-                        )
+                        Spacer(modifier = Modifier.width(14.dp))
 
                         Column(
                             modifier = Modifier.weight(1f)
                         ) {
-
                             Text(
-                                text = "Panel Administrator",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimary.copy(
-                                    alpha = 0.8f
-                                )
-                            )
-
-                            Spacer(
-                                modifier = Modifier.height(2.dp)
-                            )
-
-                            Text(
-                                text = "Administrator",
-                                style = MaterialTheme.typography.titleLarge,
+                                text = "Pusat Pengaturan SI ABSEN",
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimary
                             )
 
-                            Spacer(
-                                modifier = Modifier.height(3.dp)
-                            )
+                            Spacer(modifier = Modifier.height(5.dp))
 
                             Text(
-                                text = "Kelola konfigurasi dan aktivitas SI ABSEN",
+                                text = "Kelola sistem, hak akses pengguna, dan riwayat aktivitas aplikasi.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimary.copy(
                                     alpha = 0.85f
@@ -150,24 +125,19 @@ fun PengaturanAdminScreen(
                 }
             }
 
-            // SECTION
-
+            // JUDUL MENU
             item {
-
                 Column {
-
                     Text(
-                        text = "Administrasi Sistem",
+                        text = "Pengaturan dan Administrasi",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
 
-                    Spacer(
-                        modifier = Modifier.height(3.dp)
-                    )
+                    Spacer(modifier = Modifier.height(4.dp))
 
                     Text(
-                        text = "Pilih menu untuk mengelola sistem aplikasi",
+                        text = "Pilih menu yang ingin dikelola.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -175,13 +145,11 @@ fun PengaturanAdminScreen(
             }
 
             // PENGATURAN SISTEM
-
             item {
-
                 SettingMenuCard(
-                    title = "Pengaturan Sistem",
-                    description = "Atur radius, jam kerja, GPS, foto dan notifikasi",
                     icon = Icons.Default.Settings,
+                    title = "Pengaturan Sistem",
+                    description = "Atur radius absensi, jam kerja, validasi GPS, foto, notifikasi, dan sinkronisasi offline.",
                     onClick = {
                         navController.navigate(
                             Screen.PengaturanSistem.route
@@ -191,13 +159,11 @@ fun PengaturanAdminScreen(
             }
 
             // MANAJEMEN ROLE
-
             item {
-
                 SettingMenuCard(
+                    icon = Icons.Default.Security,
                     title = "Manajemen Role",
-                    description = "Kelola hak akses Admin, Pegawai dan Dukuh",
-                    icon = Icons.Default.Groups,
+                    description = "Kelola hak akses dan pembagian peran Admin, Pegawai, serta Dukuh.",
                     onClick = {
                         navController.navigate(
                             Screen.ManajemenRole.route
@@ -207,13 +173,11 @@ fun PengaturanAdminScreen(
             }
 
             // LOG AKTIVITAS
-
             item {
-
                 SettingMenuCard(
-                    title = "Log Aktivitas",
-                    description = "Pantau riwayat aktivitas pengguna sistem",
                     icon = Icons.Default.History,
+                    title = "Log Aktivitas",
+                    description = "Lihat riwayat aktivitas pengguna dan perubahan yang terjadi dalam sistem.",
                     onClick = {
                         navController.navigate(
                             Screen.LogAktivitas.route
@@ -222,66 +186,46 @@ fun PengaturanAdminScreen(
                 )
             }
 
-            // INFORMASI AKSES
-
+            // INFORMASI HAK AKSES
             item {
-
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer
                     )
                 ) {
-
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
                         verticalAlignment = Alignment.Top
                     ) {
-
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    MaterialTheme.colorScheme.surface
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-
-                            Icon(
-                                imageVector = Icons.Default.AdminPanelSettings,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-
-                        Spacer(
-                            modifier = Modifier.width(12.dp)
+                        Icon(
+                            imageVector = Icons.Default.AdminPanelSettings,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(24.dp)
                         )
+
+                        Spacer(modifier = Modifier.width(12.dp))
 
                         Column(
                             modifier = Modifier.weight(1f)
                         ) {
-
                             Text(
-                                text = "Akses Administrator",
+                                text = "Informasi Hak Akses",
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
 
-                            Spacer(
-                                modifier = Modifier.height(3.dp)
-                            )
+                            Spacer(modifier = Modifier.height(5.dp))
 
                             Text(
-                                text = "Menu pengaturan hanya dapat digunakan " +
-                                        "oleh pengguna dengan role Admin.",
+                                text = "Menu ini digunakan oleh Admin untuk mengelola konfigurasi dan administrasi SI ABSEN. Perubahan pengaturan dapat memengaruhi proses presensi seluruh pengguna.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         }
                     }
@@ -293,27 +237,23 @@ fun PengaturanAdminScreen(
 
 @Composable
 private fun SettingMenuCard(
+    icon: ImageVector,
     title: String,
     description: String,
-    icon: ImageVector,
     onClick: () -> Unit
 ) {
-
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable {
-                onClick()
-            },
-        shape = RoundedCornerShape(17.dp),
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
         elevation = CardDefaults.cardElevation(
-            defaultElevation = 1.dp
+            defaultElevation = 2.dp
         )
     ) {
-
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -323,39 +263,34 @@ private fun SettingMenuCard(
 
             Box(
                 modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(13.dp))
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(
                         MaterialTheme.colorScheme.primaryContainer
                     ),
                 contentAlignment = Alignment.Center
             ) {
-
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    modifier = Modifier.size(23.dp),
+                    modifier = Modifier.size(25.dp),
                     tint = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             }
 
-            Spacer(
-                modifier = Modifier.width(13.dp)
-            )
+            Spacer(modifier = Modifier.width(14.dp))
 
             Column(
                 modifier = Modifier.weight(1f)
             ) {
-
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
-                Spacer(
-                    modifier = Modifier.height(3.dp)
-                )
+                Spacer(modifier = Modifier.height(5.dp))
 
                 Text(
                     text = description,
@@ -364,9 +299,7 @@ private fun SettingMenuCard(
                 )
             }
 
-            Spacer(
-                modifier = Modifier.width(8.dp)
-            )
+            Spacer(modifier = Modifier.width(8.dp))
 
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,

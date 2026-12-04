@@ -1,4 +1,3 @@
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -6,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.si_absen"
+    namespace = "com.example.siabsen"
     compileSdk = 35
 
     defaultConfig {
@@ -48,7 +47,6 @@ android {
 
 dependencies {
 
-    implementation("androidx.compose.material:material-icons-extended")
     // Android Core
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -60,9 +58,15 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
+    implementation("androidx.compose.material:material-icons-extended")
 
-    // Navigation Compose
+    // Navigation
     implementation(libs.androidx.navigation.compose)
+
+    // Kotlin Coroutines
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    // Transport API
     implementation(libs.transport.api)
 
     // Testing

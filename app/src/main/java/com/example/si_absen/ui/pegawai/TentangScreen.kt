@@ -1,10 +1,12 @@
-package com.example.si_absen.ui.pegawai
+package com.example.siabsen.ui.Pegawai
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Assessment
@@ -12,12 +14,21 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Badge
+
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+
+
+private data class FiturTentang(
+    val judul: String,
+    val deskripsi: String,
+    val jenis: String
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -26,12 +37,46 @@ fun TentangScreen() {
     val colorScheme = MaterialTheme.colorScheme
 
     val fitur = listOf(
-        "Absensi masuk dan pulang",
-        "Absensi kegiatan pegawai",
-        "Verifikasi lokasi berbasis GPS",
-        "Dokumentasi foto saat absensi",
-        "Riwayat dan rekap kehadiran",
-        "Monitoring dan validasi absensi"
+        FiturTentang(
+            judul = "Login Pengguna",
+            deskripsi = "Akses aplikasi menggunakan akun yang telah didaftarkan oleh admin.",
+            jenis = "akun"
+        ),
+        FiturTentang(
+            judul = "Profil Pegawai",
+            deskripsi = "Menampilkan informasi akun dan data pegawai yang terdaftar.",
+            jenis = "profil"
+        ),
+        FiturTentang(
+            judul = "Absensi Masuk dan Pulang",
+            deskripsi = "Mencatat waktu kehadiran dan kepulangan pegawai secara digital.",
+            jenis = "absensi"
+        ),
+        FiturTentang(
+            judul = "Absensi Kegiatan",
+            deskripsi = "Mencatat kehadiran pegawai dalam kegiatan formal maupun nonformal.",
+            jenis = "kegiatan"
+        ),
+        FiturTentang(
+            judul = "Verifikasi Lokasi GPS",
+            deskripsi = "Mendukung pencatatan lokasi pengguna ketika melakukan absensi.",
+            jenis = "lokasi"
+        ),
+        FiturTentang(
+            judul = "Dokumentasi Foto",
+            deskripsi = "Mendukung pengambilan foto sebagai dokumentasi pelaksanaan absensi.",
+            jenis = "foto"
+        ),
+        FiturTentang(
+            judul = "Riwayat dan Rekap Kehadiran",
+            deskripsi = "Mendukung pencatatan serta peninjauan data kehadiran pegawai.",
+            jenis = "riwayat"
+        ),
+        FiturTentang(
+            judul = "Monitoring Absensi",
+            deskripsi = "Mendukung pemantauan dan pemeriksaan data absensi oleh admin.",
+            jenis = "monitoring"
+        )
     )
 
     Scaffold(
@@ -63,79 +108,101 @@ fun TentangScreen() {
                 .padding(padding),
             contentPadding = PaddingValues(
                 horizontal = 16.dp,
-                vertical = 12.dp
+                vertical = 14.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
 
-            // HEADER
-
+            // HEADER APLIKASI
             item {
+
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = colorScheme.primary
                     )
                 ) {
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(24.dp),
+                            .padding(26.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
 
-                        Box(
-                            modifier = Modifier
-                                .size(76.dp)
-                                .background(
-                                    color = colorScheme.onPrimary.copy(alpha = 0.15f),
-                                    shape = RoundedCornerShape(22.dp)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Android,
-                                contentDescription = null,
-                                tint = colorScheme.onPrimary,
-                                modifier = Modifier.size(42.dp)
+                        Surface(
+                            modifier = Modifier.size(82.dp),
+                            shape = RoundedCornerShape(24.dp),
+                            color = colorScheme.onPrimary.copy(
+                                alpha = 0.15f
                             )
+                        ) {
+
+                            Box(
+                                contentAlignment = Alignment.Center
+                            ) {
+
+                                Icon(
+                                    imageVector = Icons.Default.Android,
+                                    contentDescription = "Logo SI ABSEN",
+                                    tint = colorScheme.onPrimary,
+                                    modifier = Modifier.size(48.dp)
+                                )
+                            }
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(
+                            modifier = Modifier.height(16.dp)
+                        )
 
                         Text(
                             text = "SI ABSEN",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.ExtraBold,
                             color = colorScheme.onPrimary
                         )
 
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(
+                            modifier = Modifier.height(5.dp)
+                        )
 
                         Text(
                             text = "Sistem Informasi Absensi",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colorScheme.onPrimary.copy(alpha = 0.9f)
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colorScheme.onPrimary.copy(
+                                alpha = 0.95f
+                            )
+                        )
+
+                        Spacer(
+                            modifier = Modifier.height(4.dp)
                         )
 
                         Text(
                             text = "Kalurahan Purwobinangun",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colorScheme.onPrimary.copy(alpha = 0.8f)
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colorScheme.onPrimary.copy(
+                                alpha = 0.8f
+                            )
                         )
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(
+                            modifier = Modifier.height(16.dp)
+                        )
 
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = colorScheme.onPrimary.copy(alpha = 0.15f)
+                            shape = RoundedCornerShape(50),
+                            color = colorScheme.onPrimary.copy(
+                                alpha = 0.16f
+                            )
                         ) {
+
                             Text(
                                 text = "VERSI 1.0.0",
                                 modifier = Modifier.padding(
-                                    horizontal = 12.dp,
-                                    vertical = 6.dp
+                                    horizontal = 16.dp,
+                                    vertical = 7.dp
                                 ),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
@@ -146,20 +213,22 @@ fun TentangScreen() {
                 }
             }
 
-            // INFORMASI
-
+            // INFORMASI APLIKASI
             item {
+
                 AboutSection(
                     title = "Informasi Aplikasi",
+                    subtitle = "Identitas aplikasi SI ABSEN",
                     icon = Icons.Default.Android
                 ) {
+
                     AboutInfoRow(
                         label = "Nama Aplikasi",
                         value = "SI ABSEN"
                     )
 
                     AboutInfoRow(
-                        label = "Versi",
+                        label = "Versi Aplikasi",
                         value = "1.0.0"
                     )
 
@@ -180,120 +249,187 @@ fun TentangScreen() {
                 }
             }
 
-            // DESKRIPSI
-
+            // DESKRIPSI APLIKASI
             item {
+
                 AboutSection(
                     title = "Tentang SI ABSEN",
+                    subtitle = "Mengenal aplikasi lebih dekat",
                     icon = Icons.Default.Assessment
                 ) {
+
                     Text(
-                        text = "SI ABSEN merupakan aplikasi absensi berbasis Android yang digunakan untuk membantu pencatatan kehadiran pegawai dan dukuh secara digital di lingkungan Kalurahan Purwobinangun.",
+                        text = "SI ABSEN merupakan aplikasi sistem informasi absensi berbasis Android yang dirancang untuk membantu proses pencatatan kehadiran pegawai dan dukuh di lingkungan Kalurahan Purwobinangun.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(
+                        modifier = Modifier.height(10.dp)
+                    )
+
+                    Text(
+                        text = "Melalui aplikasi ini, proses pencatatan absensi diharapkan menjadi lebih terstruktur, praktis, dan mudah dipantau sehingga dapat mendukung kegiatan administrasi pemerintahan kalurahan.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            // FITUR
-
+            // JUDUL FITUR
             item {
+
                 Column {
+
                     Text(
                         text = "Fitur Utama",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = colorScheme.onBackground
                     )
 
-                    Spacer(modifier = Modifier.height(3.dp))
+                    Spacer(
+                        modifier = Modifier.height(4.dp)
+                    )
 
                     Text(
-                        text = "Fitur yang tersedia dalam aplikasi",
+                        text = "Fungsi utama yang disediakan dalam SI ABSEN",
                         style = MaterialTheme.typography.bodySmall,
                         color = colorScheme.onSurfaceVariant
                     )
                 }
             }
 
+            // DAFTAR FITUR
             items(
-                items = fitur
+                items = fitur,
+                key = { it.judul }
             ) { fiturItem ->
 
                 FiturTentangCard(
-                    text = fiturItem
+                    fitur = fiturItem
                 )
             }
 
-            // KEAMANAN
-
+            // CATATAN FITUR
             item {
+
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = colorScheme.surfaceVariant
+                    shape = RoundedCornerShape(14.dp),
+                    color = colorScheme.secondaryContainer
                 ) {
+
                     Row(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalAlignment = Alignment.Top
                     ) {
 
                         Icon(
-                            imageVector = Icons.Default.Security,
+                            imageVector = Icons.Default.CheckCircle,
                             contentDescription = null,
-                            tint = colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
+                            tint = colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(20.dp)
                         )
 
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(
+                            modifier = Modifier.width(10.dp)
+                        )
 
-                        Column {
-                            Text(
-                                text = "Keamanan Data",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-
-                            Spacer(modifier = Modifier.height(5.dp))
-
-                            Text(
-                                text = "Data absensi dan informasi pegawai digunakan untuk mendukung proses administrasi dan pencatatan kehadiran di lingkungan Kalurahan Purwobinangun.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = "Ketersediaan setiap fitur mengikuti tahap penerapan dan pengembangan aplikasi.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colorScheme.onSecondaryContainer
+                        )
                     }
                 }
             }
 
-            // HAK CIPTA
-
+            // KEAMANAN DATA
             item {
+
+                AboutSection(
+                    title = "Keamanan Data",
+                    subtitle = "Penggunaan informasi pengguna",
+                    icon = Icons.Default.Security
+                ) {
+
+                    Text(
+                        text = "Informasi akun dan data absensi digunakan untuk mendukung administrasi serta pencatatan kehadiran di lingkungan Kalurahan Purwobinangun.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(
+                        modifier = Modifier.height(8.dp)
+                    )
+
+                    Text(
+                        text = "Pengguna diharapkan menjaga kerahasiaan informasi akun dan menggunakan aplikasi sesuai dengan kebutuhan serta ketentuan yang berlaku.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // IDENTITAS INSTANSI DAN HAK CIPTA
+            item {
+
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = colorScheme.surface
+                    ),
+                    elevation = CardDefaults.cardElevation(
+                        defaultElevation = 1.dp
                     )
                 ) {
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(18.dp),
+                            .padding(22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
 
+                        Surface(
+                            modifier = Modifier.size(46.dp),
+                            shape = CircleShape,
+                            color = colorScheme.primaryContainer
+                        ) {
+
+                            Box(
+                                contentAlignment = Alignment.Center
+                            ) {
+
+                                Icon(
+                                    imageVector = Icons.Default.Badge,
+                                    contentDescription = null,
+                                    tint = colorScheme.primary,
+                                    modifier = Modifier.size(25.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(
+                            modifier = Modifier.height(12.dp)
+                        )
+
                         Text(
                             text = "SI ABSEN",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
 
-                        Spacer(modifier = Modifier.height(5.dp))
+                        Spacer(
+                            modifier = Modifier.height(5.dp)
+                        )
 
                         Text(
-                            text = "© 2026 Kalurahan Purwobinangun",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colorScheme.onSurfaceVariant
+                            text = "Kalurahan Purwobinangun",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
                         )
 
                         Text(
@@ -308,7 +444,24 @@ fun TentangScreen() {
                             color = colorScheme.onSurfaceVariant
                         )
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(
+                            modifier = Modifier.height(14.dp)
+                        )
+
+                        HorizontalDivider(
+                            color = colorScheme.outlineVariant
+                        )
+
+                        Spacer(
+                            modifier = Modifier.height(12.dp)
+                        )
+
+                        Text(
+                            text = "© 2026 Kalurahan Purwobinangun",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = colorScheme.onSurfaceVariant
+                        )
 
                         Text(
                             text = "Seluruh hak cipta dilindungi.",
@@ -320,7 +473,9 @@ fun TentangScreen() {
             }
 
             item {
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(
+                    modifier = Modifier.height(8.dp)
+                )
             }
         }
     }
@@ -328,18 +483,20 @@ fun TentangScreen() {
 
 @Composable
 private fun FiturTentangCard(
-    text: String
+    fitur: FiturTentang
 ) {
 
     val colorScheme = MaterialTheme.colorScheme
 
-    val icon = when {
-        text.contains("lokasi") -> Icons.Default.LocationOn
-        text.contains("foto") -> Icons.Default.CameraAlt
-        text.contains("riwayat") ||
-                text.contains("rekap") -> Icons.Default.Assessment
-        text.contains("monitoring") ||
-                text.contains("validasi") -> Icons.Default.CheckCircle
+    val icon = when (fitur.jenis) {
+        "akun" -> Icons.Default.Security
+        "profil" -> Icons.Default.Badge
+        "absensi" -> Icons.Default.CheckCircle
+        "kegiatan" -> Icons.Default.Assessment
+        "lokasi" -> Icons.Default.LocationOn
+        "foto" -> Icons.Default.CameraAlt
+        "riwayat" -> Icons.Default.Assessment
+        "monitoring" -> Icons.Default.CheckCircle
         else -> Icons.Default.CheckCircle
     }
 
@@ -353,34 +510,58 @@ private fun FiturTentangCard(
             defaultElevation = 1.dp
         )
     ) {
+
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(15.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
 
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .background(
-                        color = colorScheme.primaryContainer,
-                        shape = RoundedCornerShape(10.dp)
-                    ),
-                contentAlignment = Alignment.Center
+            Surface(
+                modifier = Modifier.size(44.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = colorScheme.primaryContainer
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = colorScheme.primary,
-                    modifier = Modifier.size(21.dp)
-                )
+
+                Box(
+                    contentAlignment = Alignment.Center
+                ) {
+
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = colorScheme.primary,
+                        modifier = Modifier.size(23.dp)
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium
+            Spacer(
+                modifier = Modifier.width(13.dp)
             )
+
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+
+                Text(
+                    text = fitur.judul,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = colorScheme.onSurface
+                )
+
+                Spacer(
+                    modifier = Modifier.height(4.dp)
+                )
+
+                Text(
+                    text = fitur.deskripsi,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
@@ -388,6 +569,7 @@ private fun FiturTentangCard(
 @Composable
 private fun AboutSection(
     title: String,
+    subtitle: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -396,7 +578,7 @@ private fun AboutSection(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
             containerColor = colorScheme.surface
         ),
@@ -404,40 +586,57 @@ private fun AboutSection(
             defaultElevation = 1.dp
         )
     ) {
+
         Column(
-            modifier = Modifier.padding(16.dp)
+            modifier = Modifier.padding(17.dp)
         ) {
 
             Row(
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .background(
-                            color = colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(10.dp)
-                        ),
-                    contentAlignment = Alignment.Center
+
+                Surface(
+                    modifier = Modifier.size(42.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = colorScheme.primaryContainer
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
+
+                    Box(
+                        contentAlignment = Alignment.Center
+                    ) {
+
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
 
-                Spacer(modifier = Modifier.width(10.dp))
-
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                Spacer(
+                    modifier = Modifier.width(12.dp)
                 )
+
+                Column {
+
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(
+                modifier = Modifier.height(15.dp)
+            )
 
             content()
         }
@@ -455,7 +654,7 @@ private fun AboutInfoRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 7.dp),
+            .padding(vertical = 9.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -463,15 +662,20 @@ private fun AboutInfoRow(
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = colorScheme.onSurfaceVariant
+            color = colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
         )
 
-        Spacer(modifier = Modifier.width(16.dp))
+        Spacer(
+            modifier = Modifier.width(12.dp)
+        )
 
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.SemiBold,
+            color = colorScheme.onSurface,
+            modifier = Modifier.weight(1.3f)
         )
     }
 }

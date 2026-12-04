@@ -1,241 +1,388 @@
-package com.example.si_absen.ui.pegawai
+
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.example.si_absen.ui.Pegawai
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Assessment
-import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.example.si_absen.data.SessionManager
+import com.example.si_absen.ui.data.AttendanceQueueDbHelper
+import com.example.si_absen.ui.data.AttendanceSyncWorker
 import com.example.si_absen.ui.navigation.Screen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Locale
+
+private const val DASHBOARD_URL =
+    "http://192.168.1.6/si_absen_api/dashboard_pegawai.php"
+
+private val Blue = Color(0xFF1565C0)
+private val Green = Color(0xFF2E7D32)
+private val Orange = Color(0xFFF57C00)
+
+private data class DashboardData(
+    val nama: String = "",
+    val nik: String = "",
+    val role: String = "",
+    val tanggal: String = "",
+    val sudahMasuk: Boolean = false,
+    val jamMasuk: String? = null,
+    val sudahPulang: Boolean = false,
+    val jamPulang: String? = null,
+    val totalKegiatanHariIni: Int = 0,
+    val periode: String = "",
+    val totalHariHadir: Int = 0,
+    val totalMasuk: Int = 0,
+    val totalPulang: Int = 0,
+    val totalKegiatan: Int = 0
+)
+
+private data class DashboardResult(
+    val success: Boolean,
+    val message: String,
+    val data: DashboardData? = null
+)
 
 @Composable
-fun DashboardPegawaiScreen(
-    navController: NavController
-) {
+fun DashboardPegawaiScreen(navController: NavController) {
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var dashboard by remember { mutableStateOf<DashboardData?>(null) }
+    var isLoading by remember { mutableStateOf(true) }
+    var errorMessage by remember { mutableStateOf("") }
+    var jumlahPending by remember { mutableIntStateOf(0) }
+
+    suspend fun muatJumlahPending() {
+        val userId = SessionManager.getUserId(context)
+
+        jumlahPending = if (userId.isNotBlank()) {
+            withContext(Dispatchers.IO) {
+                AttendanceQueueDbHelper(context).use { db ->
+                    db.hitungPending(userId)
+                }
+            }
+        } else {
+            0
+        }
+    }
+
+    suspend fun loadDashboard() {
+        isLoading = true
+        errorMessage = ""
+
+        val token = SessionManager.getToken(context)
+
+        if (token.isBlank()) {
+            errorMessage = "Sesi login tidak ditemukan. Silakan login kembali."
+            isLoading = false
+            return
+        }
+
+        val result = getDashboardData(token)
+
+        if (result.success && result.data != null) {
+            dashboard = result.data
+        } else {
+            errorMessage = result.message
+        }
+
+        isLoading = false
+    }
+
+    LaunchedEffect(Unit) {
+        muatJumlahPending()
+        loadDashboard()
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-
         bottomBar = {
-            PegawaiBottomNavigation(
-                navController = navController
-            )
+            PegawaiBottomNavigation(navController)
         }
-
-    ) { paddingValues ->
+    ) { padding ->
 
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues),
-
-            contentPadding = PaddingValues(
-                bottom = 24.dp
-            ),
-
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(padding),
+            contentPadding = PaddingValues(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
 
-            // =====================================================
-            // HEADER
-            // =====================================================
-
             item {
-
                 PegawaiHeader(
-                    name = "Nadia Nuraini",
-                    role = "Staff Administrasi",
-
-                    onNotificationClick = {
-                        navController.navigate(
-                            Screen.Notifikasi.route
-                        )
+                    nama = dashboard?.nama
+                        ?: SessionManager.getNama(context).ifBlank { "Pengguna" },
+                    tanggal = dashboard?.tanggal.orEmpty(),
+                    onNotification = {
+                        navController.navigate(Screen.Notifikasi.route)
                     },
-
-                    onProfileClick = {
-                        navController.navigate(
-                            Screen.Profil.route
-                        )
+                    onProfile = {
+                        navController.navigate(Screen.Profil.route)
                     }
                 )
             }
 
-            // =====================================================
-            // PENGINGAT / STATUS ABSENSI
-            // =====================================================
-
-            item {
-
-                SectionTitle(
-                    title = "Absensi Hari Ini",
-                    description = "Pantau status kehadiranmu hari ini."
-                )
-
-                Spacer(
-                    modifier = Modifier.height(10.dp)
-                )
-
-                AttendanceReminderCard(
-                    onAbsenMasuk = {
-                        navController.navigate(
-                            Screen.AbsenMasuk.route
+            if (jumlahPending > 0) {
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = Color(0xFFFFF3E0)
                         )
-                    },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.CloudUpload,
+                                contentDescription = null,
+                                tint = Orange,
+                                modifier = Modifier.size(30.dp)
+                            )
 
-                    onAbsenPulang = {
-                        navController.navigate(
-                            Screen.AbsenPulang.route
-                        )
-                    },
+                            Spacer(Modifier.width(12.dp))
 
-                    onAbsenKegiatan = {
-                        navController.navigate(
-                            Screen.AbsenKegiatan.route
-                        )
+                            Column(
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    "$jumlahPending presensi menunggu sinkronisasi",
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFE65100)
+                                )
+
+                                Text(
+                                    "Data tersimpan di perangkat dan akan dikirim saat internet tersedia.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF795548)
+                                )
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    AttendanceSyncWorker.jadwalkan(context)
+                                    scope.launch {
+                                        muatJumlahPending()
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Default.Sync,
+                                    contentDescription = "Sinkronkan",
+                                    tint = Orange
+                                )
+                            }
+                        }
                     }
-                )
+                }
             }
 
-            // =====================================================
-            // PENGINGAT JADWAL
-            // =====================================================
-
-            item {
-
-                SectionTitle(
-                    title = "Jadwal Hari Ini",
-                    description = "Informasi jadwal kerja kamu."
-                )
-
-                Spacer(
-                    modifier = Modifier.height(10.dp)
-                )
-
-                ScheduleReminderCard(
-                    onClick = {
-                        navController.navigate(
-                            Screen.JadwalKerja.route
-                        )
+            if (isLoading && dashboard == null) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(40.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = Blue)
                     }
-                )
+                }
             }
 
-            // =====================================================
-            // RINGKASAN KEHADIRAN
-            // =====================================================
+            if (errorMessage.isNotBlank()) {
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer
+                        ),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(
+                                "Dashboard belum dapat dimuat",
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
 
-            item {
+                            Spacer(Modifier.height(4.dp))
 
-                SectionTitle(
-                    title = "Ringkasan Kehadiran",
-                    description = "Rekap kehadiran bulan ini."
-                )
+                            Text(
+                                errorMessage,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodySmall
+                            )
 
-                Spacer(
-                    modifier = Modifier.height(10.dp)
-                )
-
-                AttendanceSummaryCard(
-                    onClick = {
-                        navController.navigate(
-                            Screen.RekapKehadiran.route
-                        )
+                            TextButton(
+                                onClick = {
+                                    scope.launch {
+                                        loadDashboard()
+                                        muatJumlahPending()
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Default.Refresh, null)
+                                Spacer(Modifier.width(5.dp))
+                                Text("Coba lagi")
+                            }
+                        }
                     }
-                )
+                }
             }
 
-            // =====================================================
-            // STATUS SISTEM
-            // =====================================================
+            dashboard?.let { data ->
 
-            item {
+                item {
+                    AttendanceCard(
+                        data = data,
+                        onMasuk = {
+                            navController.navigate(Screen.AbsenMasuk.route)
+                        },
+                        onPulang = {
+                            navController.navigate(Screen.AbsenPulang.route)
+                        },
+                        onKegiatan = {
+                            navController.navigate(Screen.AbsenKegiatan.route)
+                        }
+                    )
+                }
 
-                SystemStatusCard(
-                    onLocationClick = {
-                        navController.navigate(
-                            Screen.LokasiAbsensi.route
-                        )
+                item {
+                    SectionHeader(
+                        "Ringkasan Kehadiran",
+                        formatPeriode(data.periode)
+                    )
+
+                    SummaryCard(data) {
+                        navController.navigate(Screen.RekapKehadiran.route)
                     }
-                )
+                }
+
+                item {
+                    SectionHeader(
+                        "Menu Pegawai",
+                        "Fitur pendukung aktivitas kerja"
+                    )
+                }
+
+                item {
+                    MenuCard(
+                        Icons.Default.CalendarMonth,
+                        "Jadwal Kerja",
+                        "Lihat jadwal dan jam kerja"
+                    ) {
+                        navController.navigate(Screen.JadwalKerja.route)
+                    }
+                }
+
+                item {
+                    MenuCard(
+                        Icons.Default.EventNote,
+                        "Riwayat Kegiatan",
+                        "Kegiatan yang telah dilaporkan"
+                    ) {
+                        navController.navigate(Screen.RiwayatKegiatan.route)
+                    }
+                }
+
+                item {
+                    MenuCard(
+                        Icons.Default.MenuBook,
+                        "Panduan Penggunaan",
+                        "Petunjuk penggunaan aplikasi"
+                    ) {
+                        navController.navigate(Screen.Panduan.route)
+                    }
+                }
+
+                item {
+                    MenuCard(
+                        Icons.Default.Info,
+                        "Tentang Aplikasi",
+                        "Informasi SI ABSEN"
+                    ) {
+                        navController.navigate(Screen.Tentang.route)
+                    }
+                }
+
+                item {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                loadDashboard()
+                                muatJumlahPending()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !isLoading
+                    ) {
+                        if (isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(17.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(Icons.Default.Refresh, null)
+                        }
+
+                        Spacer(Modifier.width(7.dp))
+                        Text("Perbarui Dashboard")
+                    }
+                }
             }
 
-            // =====================================================
-            // FOOTER
-            // =====================================================
-
             item {
-
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(
-                            horizontal = 20.dp,
-                            vertical = 4.dp
-                        ),
-
+                        .padding(top = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-
                     Text(
-                        text = "SI ABSEN",
-                        style = MaterialTheme.typography.labelMedium,
+                        "SI ABSEN",
+                        color = Blue,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-
-                    Spacer(
-                        modifier = Modifier.height(2.dp)
+                        style = MaterialTheme.typography.labelLarge
                     )
 
                     Text(
-                        text = "Kalurahan Purwobinangun",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        "Kalurahan Purwobinangun",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall
                     )
                 }
             }
@@ -243,449 +390,315 @@ fun DashboardPegawaiScreen(
     }
 }
 
+// ======================================================
+// API DASHBOARD
+// ======================================================
 
-// =============================================================
+private suspend fun getDashboardData(token: String): DashboardResult =
+    withContext(Dispatchers.IO) {
+
+        var connection: HttpURLConnection? = null
+
+        try {
+            connection = (URL(DASHBOARD_URL).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15000
+                readTimeout = 15000
+                setRequestProperty("Authorization", "Bearer $token")
+                setRequestProperty("Accept", "application/json")
+            }
+
+            val code = connection.responseCode
+
+            val response = if (code in 200..299) {
+                connection.inputStream.bufferedReader().use { it.readText() }
+            } else {
+                connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            }
+
+            if (response.isBlank()) {
+                return@withContext DashboardResult(
+                    false,
+                    "Server tidak memberikan respons."
+                )
+            }
+
+            val json = JSONObject(response)
+
+            if (!json.optBoolean("success", false)) {
+                return@withContext DashboardResult(
+                    false,
+                    json.optString("message", "Gagal mengambil dashboard.")
+                )
+            }
+
+            val data = json.optJSONObject("data")
+                ?: return@withContext DashboardResult(
+                    false,
+                    "Format data dashboard tidak sesuai."
+                )
+
+            val pengguna = data.optJSONObject("pengguna") ?: JSONObject()
+            val absensi = data.optJSONObject("absensi_hari_ini") ?: JSONObject()
+            val rekap = data.optJSONObject("rekap_bulanan") ?: JSONObject()
+
+            val result = DashboardData(
+                nama = pengguna.optString("nama_lengkap", ""),
+                nik = pengguna.optString("nik", ""),
+                role = pengguna.optString("role", ""),
+                tanggal = data.optString("tanggal_hari_ini", ""),
+                sudahMasuk = absensi.optBoolean("sudah_masuk", false),
+                jamMasuk = absensi.optString("jam_masuk")
+                    .takeUnless { it.isBlank() || it == "null" },
+                sudahPulang = absensi.optBoolean("sudah_pulang", false),
+                jamPulang = absensi.optString("jam_pulang")
+                    .takeUnless { it.isBlank() || it == "null" },
+                totalKegiatanHariIni = absensi.optInt("total_kegiatan", 0),
+                periode = rekap.optString("periode", ""),
+                totalHariHadir = rekap.optInt("total_hari_hadir", 0),
+                totalMasuk = rekap.optInt("total_masuk", 0),
+                totalPulang = rekap.optInt("total_pulang", 0),
+                totalKegiatan = rekap.optInt("total_kegiatan", 0)
+            )
+
+            DashboardResult(true, "Berhasil mengambil dashboard.", result)
+
+        } catch (e: Exception) {
+            DashboardResult(
+                false,
+                e.message ?: "Tidak dapat terhubung ke server."
+            )
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+// ======================================================
 // HEADER
-// =============================================================
+// ======================================================
 
 @Composable
 private fun PegawaiHeader(
-    name: String,
-    role: String,
-    onNotificationClick: () -> Unit,
-    onProfileClick: () -> Unit
+    nama: String,
+    tanggal: String,
+    onNotification: () -> Unit,
+    onProfile: () -> Unit
 ) {
-
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(
                 RoundedCornerShape(
-                    bottomStart = 28.dp,
-                    bottomEnd = 28.dp
+                    bottomStart = 24.dp,
+                    bottomEnd = 24.dp
                 )
             )
-            .background(
-                MaterialTheme.colorScheme.primary
-            )
-            .padding(
-                horizontal = 20.dp,
-                vertical = 22.dp
-            )
+            .background(Blue)
+            .padding(horizontal = 20.dp, vertical = 20.dp)
     ) {
-
-        Column {
-
-            // -----------------------------------------------------
-            // TOP BAR
-            // -----------------------------------------------------
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
-
-                    Text(
-                        text = "SI ABSEN",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-
-                    Text(
-                        text = "Kalurahan Purwobinangun",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimary.copy(
-                            alpha = 0.75f
-                        )
-                    )
-                }
-
-                // NOTIFIKASI
-
-                HeaderIconButton(
-                    icon = Icons.Default.Notifications,
-                    contentDescription = "Notifikasi",
-                    onClick = onNotificationClick
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "SI ABSEN",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge
                 )
 
-                Spacer(
-                    modifier = Modifier.size(8.dp)
-                )
-
-                // PROFILE
-
-                HeaderProfileButton(
-                    onClick = onProfileClick
+                Text(
+                    "Kalurahan Purwobinangun",
+                    color = Color.White.copy(alpha = 0.8f),
+                    style = MaterialTheme.typography.labelSmall
                 )
             }
 
-            Spacer(
-                modifier = Modifier.height(24.dp)
-            )
+            HeaderButton(Icons.Default.Notifications, onNotification)
+            Spacer(Modifier.width(9.dp))
+            HeaderButton(Icons.Default.Person, onProfile)
+        }
 
-            // -----------------------------------------------------
-            // GREETING
-            // -----------------------------------------------------
+        Spacer(Modifier.height(20.dp))
 
-            Text(
-                text = "Selamat datang 👋",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimary.copy(
-                    alpha = 0.82f
-                )
-            )
+        Text(
+            "Selamat datang,",
+            color = Color.White.copy(alpha = 0.8f),
+            style = MaterialTheme.typography.bodyMedium
+        )
 
-            Spacer(
-                modifier = Modifier.height(3.dp)
-            )
+        Text(
+            nama.ifBlank { "Pengguna" },
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.headlineSmall
+        )
 
-            Text(
-                text = name,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimary
-            )
-
-            Spacer(
-                modifier = Modifier.height(4.dp)
-            )
+        if (tanggal.isNotBlank()) {
+            Spacer(Modifier.height(5.dp))
 
             Text(
-                text = role,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onPrimary.copy(
-                    alpha = 0.78f
-                )
-            )
-
-            Spacer(
-                modifier = Modifier.height(3.dp)
-            )
-
-            Text(
-                text = "Kamis, 8 Oktober 2026",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimary.copy(
-                    alpha = 0.65f
-                )
+                formatTanggal(tanggal),
+                color = Color.White.copy(alpha = 0.8f),
+                style = MaterialTheme.typography.labelSmall
             )
         }
     }
 }
 
-
-// =============================================================
-// HEADER ICON
-// =============================================================
-
 @Composable
-private fun HeaderIconButton(
+private fun HeaderButton(
     icon: ImageVector,
-    contentDescription: String,
     onClick: () -> Unit
 ) {
-
     Box(
         modifier = Modifier
-            .size(42.dp)
+            .size(40.dp)
             .clip(CircleShape)
-            .background(
-                MaterialTheme.colorScheme.onPrimary.copy(
-                    alpha = 0.13f
-                )
-            )
-            .clickable {
-                onClick()
-            },
-
+            .background(Color.White.copy(alpha = 0.16f))
+            .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.size(21.dp)
-        )
+        Icon(icon, null, tint = Color.White)
     }
 }
 
-
-// =============================================================
-// PROFILE BUTTON
-// =============================================================
+// ======================================================
+// ABSENSI HARI INI
+// ======================================================
 
 @Composable
-private fun HeaderProfileButton(
-    onClick: () -> Unit
+private fun AttendanceCard(
+    data: DashboardData,
+    onMasuk: () -> Unit,
+    onPulang: () -> Unit,
+    onKegiatan: () -> Unit
 ) {
-
-    Box(
-        modifier = Modifier
-            .size(42.dp)
-            .clip(CircleShape)
-            .background(
-                MaterialTheme.colorScheme.onPrimary.copy(
-                    alpha = 0.13f
-                )
-            )
-            .clickable {
-                onClick()
-            },
-
-        contentAlignment = Alignment.Center
-    ) {
-
-        Icon(
-            imageVector = Icons.Default.Person,
-            contentDescription = "Profil",
-            tint = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.size(21.dp)
-        )
+    val status = when {
+        data.sudahMasuk && data.sudahPulang -> "Presensi hari ini lengkap"
+        data.sudahMasuk -> "Sudah melakukan absen masuk"
+        else -> "Belum melakukan absen masuk"
     }
-}
 
-
-// =============================================================
-// SECTION TITLE
-// =============================================================
-
-@Composable
-private fun SectionTitle(
-    title: String,
-    description: String
-) {
-
-    Column(
-        modifier = Modifier.padding(
-            horizontal = 16.dp
-        )
-    ) {
-
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-        )
-
-        Spacer(
-            modifier = Modifier.height(2.dp)
-        )
-
-        Text(
-            text = description,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-
-// =============================================================
-// ATTENDANCE REMINDER
-// =============================================================
-
-@Composable
-private fun AttendanceReminderCard(
-    onAbsenMasuk: () -> Unit,
-    onAbsenPulang: () -> Unit,
-    onAbsenKegiatan: () -> Unit
-) {
+    val statusColor = if (data.sudahMasuk) Green else Orange
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-
         shape = RoundedCornerShape(20.dp),
-
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 2.dp
-        )
+        elevation = CardDefaults.cardElevation(2.dp)
     ) {
+        Column(Modifier.padding(16.dp)) {
 
-        Column(
-            modifier = Modifier.padding(16.dp)
-        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Absensi Hari Ini",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium
+                    )
 
-            // -----------------------------------------------------
-            // STATUS UTAMA
-            // -----------------------------------------------------
+                    Spacer(Modifier.height(3.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+                    Text(
+                        status,
+                        color = statusColor,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
 
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            MaterialTheme.colorScheme.primaryContainer
+                Surface(
+                    color = statusColor.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(50.dp)
+                ) {
+                    Text(
+                        if (data.sudahMasuk) "HADIR" else "BELUM",
+                        modifier = Modifier.padding(
+                            horizontal = 11.dp,
+                            vertical = 7.dp
                         ),
-
-                    contentAlignment = Alignment.Center
-                ) {
-
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(25.dp)
+                        color = statusColor,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelSmall
                     )
                 }
+            }
 
-                Spacer(
-                    modifier = Modifier.size(12.dp)
+            Spacer(Modifier.height(16.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                AttendanceAction(
+                    Modifier.weight(1f),
+                    Icons.Default.Login,
+                    "Masuk",
+                    formatJam(data.jamMasuk),
+                    data.sudahMasuk,
+                    onMasuk
                 )
 
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
+                AttendanceAction(
+                    Modifier.weight(1f),
+                    Icons.Default.Logout,
+                    "Pulang",
+                    formatJam(data.jamPulang),
+                    data.sudahPulang,
+                    onPulang
+                )
 
-                    Text(
-                        text = "Status Kehadiran",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Spacer(
-                        modifier = Modifier.height(2.dp)
-                    )
-
-                    Text(
-                        text = "Sudah Absen Masuk",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                StatusBadge(
-                    text = "Hadir",
-                    color = Color(0xFF2E7D32),
-                    background = Color(0xFFE8F5E9)
+                AttendanceAction(
+                    Modifier.weight(1f),
+                    Icons.Default.Event,
+                    "Kegiatan",
+                    if (data.totalKegiatanHariIni > 0) {
+                        "${data.totalKegiatanHariIni} kegiatan"
+                    } else {
+                        "Belum"
+                    },
+                    data.totalKegiatanHariIni > 0,
+                    onKegiatan
                 )
             }
 
-            Spacer(
-                modifier = Modifier.height(16.dp)
-            )
-
-            // -----------------------------------------------------
-            // 3 ABSENSI
-            // -----------------------------------------------------
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-
-                AttendanceTypeCard(
-                    modifier = Modifier.weight(1f),
-                    icon = Icons.Default.Badge,
-                    title = "Masuk",
-                    value = "07:28",
-                    completed = true,
-                    onClick = onAbsenMasuk
-                )
-
-                AttendanceTypeCard(
-                    modifier = Modifier.weight(1f),
-                    icon = Icons.Default.Schedule,
-                    title = "Pulang",
-                    value = "Belum",
-                    completed = false,
-                    onClick = onAbsenPulang
-                )
-
-                AttendanceTypeCard(
-                    modifier = Modifier.weight(1f),
-                    icon = Icons.Default.Event,
-                    title = "Kegiatan",
-                    value = "Absen",
-                    completed = false,
-                    onClick = onAbsenKegiatan
-                )
-            }
-
-            Spacer(
-                modifier = Modifier.height(14.dp)
-            )
-
-            // -----------------------------------------------------
-            // LOCATION STATUS
-            // -----------------------------------------------------
+            Spacer(Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(
-                        RoundedCornerShape(12.dp)
-                    )
-                    .background(
-                        MaterialTheme.colorScheme.surfaceVariant
-                    )
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
                     .padding(11.dp),
-
                 verticalAlignment = Alignment.CenterVertically
             ) {
-
                 Icon(
-                    imageVector = Icons.Default.LocationOn,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
+                    Icons.Default.LocationOn,
+                    null,
+                    tint = Blue
                 )
 
-                Spacer(
-                    modifier = Modifier.size(8.dp)
-                )
+                Spacer(Modifier.width(8.dp))
 
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
-
+                Column {
                     Text(
-                        text = "Lokasi absensi",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold
+                        "Presensi menggunakan GPS",
+                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelMedium
                     )
 
                     Text(
-                        text = "Dalam radius Kalurahan Purwobinangun",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        "Aktifkan lokasi perangkat saat melakukan presensi",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall
                     )
                 }
-
-                Text(
-                    text = "Valid",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF2E7D32)
-                )
             }
         }
     }
 }
 
-
-// =============================================================
-// ATTENDANCE TYPE CARD
-// =============================================================
-
 @Composable
-private fun AttendanceTypeCard(
+private fun AttendanceAction(
     modifier: Modifier,
     icon: ImageVector,
     title: String,
@@ -693,624 +706,316 @@ private fun AttendanceTypeCard(
     completed: Boolean,
     onClick: () -> Unit
 ) {
-
-    Card(
-        modifier = modifier
-            .height(104.dp)
-            .clickable {
-                onClick()
-            },
-
-        shape = RoundedCornerShape(14.dp),
-
-        colors = CardDefaults.cardColors(
-            containerColor =
-            if (completed) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant
-            }
-        )
-    ) {
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(9.dp),
-
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint =
-                if (completed) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-
-                modifier = Modifier.size(21.dp)
-            )
-
-            Spacer(
-                modifier = Modifier.height(5.dp)
-            )
-
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold
-            )
-
-            Text(
-                text = value,
-                style = MaterialTheme.typography.labelSmall,
-                color =
-                if (completed) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-            )
-        }
+    val background = if (completed) {
+        Color(0xFFE8F5E9)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
     }
-}
 
-
-// =============================================================
-// STATUS BADGE
-// =============================================================
-
-@Composable
-private fun StatusBadge(
-    text: String,
-    color: Color,
-    background: Color
-) {
-
-    Surface(
-        shape = RoundedCornerShape(50.dp),
-        color = background
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(13.dp))
+            .background(background)
+            .clickable { onClick() }
+            .padding(vertical = 12.dp, horizontal = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Icon(
+            icon,
+            null,
+            tint = if (completed) Green else Blue,
+            modifier = Modifier.size(21.dp)
+        )
+
+        Spacer(Modifier.height(5.dp))
 
         Text(
-            text = text,
-            modifier = Modifier.padding(
-                horizontal = 10.dp,
-                vertical = 6.dp
-            ),
-
-            style = MaterialTheme.typography.labelSmall,
+            title,
             fontWeight = FontWeight.Bold,
-            color = color
+            style = MaterialTheme.typography.labelMedium
+        )
+
+        Text(
+            value,
+            color = if (completed) Green else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1
         )
     }
 }
 
-
-// =============================================================
-// SCHEDULE REMINDER
-// =============================================================
+// ======================================================
+// RINGKASAN KEHADIRAN
+// ======================================================
 
 @Composable
-private fun ScheduleReminderCard(
+private fun SectionHeader(title: String, subtitle: String) {
+    Column(Modifier.padding(horizontal = 16.dp)) {
+        Text(
+            title,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleMedium
+        )
+
+        Text(
+            subtitle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+@Composable
+private fun SummaryCard(
+    data: DashboardData,
     onClick: () -> Unit
 ) {
-
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clickable {
-                onClick()
-            },
-
-        shape = RoundedCornerShape(20.dp),
-
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primary
-        )
+            .clickable { onClick() },
+        shape = RoundedCornerShape(18.dp)
     ) {
-
-        Column(
-            modifier = Modifier.padding(17.dp)
-        ) {
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(
-                            Color.White.copy(
-                                alpha = 0.14f
-                            )
-                        ),
-
-                    contentAlignment = Alignment.Center
-                ) {
-
-                    Icon(
-                        imageVector = Icons.Default.Schedule,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(23.dp)
-                    )
-                }
-
-                Spacer(
-                    modifier = Modifier.size(11.dp)
-                )
-
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
-
+        Column(Modifier.padding(15.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Jadwal Kerja Hari Ini",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(
-                            alpha = 0.82f
-                        )
-                    )
-
-                    Spacer(
-                        modifier = Modifier.height(2.dp)
-                    )
-
-                    Text(
-                        text = "07:30 — 16:00",
-                        style = MaterialTheme.typography.titleLarge,
+                        formatPeriode(data.periode),
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        style = MaterialTheme.typography.titleSmall
+                    )
+
+                    Text(
+                        "Rekap kehadiran bulanan",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall
                     )
                 }
-            }
 
-            Spacer(
-                modifier = Modifier.height(15.dp)
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+                Text(
+                    "Lihat rekap",
+                    color = Blue,
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelSmall
+                )
 
                 Icon(
-                    imageVector = Icons.Default.Event,
-                    contentDescription = null,
-                    tint = Color.White.copy(
-                        alpha = 0.85f
-                    ),
-                    modifier = Modifier.size(17.dp)
+                    Icons.Default.ChevronRight,
+                    null,
+                    tint = Blue
+                )
+            }
+
+            Spacer(Modifier.height(13.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                SummaryValue(
+                    Modifier.weight(1f),
+                    "Hadir",
+                    data.totalHariHadir,
+                    Icons.Default.CheckCircle
                 )
 
-                Spacer(
-                    modifier = Modifier.size(7.dp)
+                SummaryValue(
+                    Modifier.weight(1f),
+                    "Masuk",
+                    data.totalMasuk,
+                    Icons.Default.Login
                 )
 
-                Text(
-                    text = "Kamu sedang dalam jam kerja",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(
-                        alpha = 0.85f
-                    ),
-
-                    modifier = Modifier.weight(1f)
+                SummaryValue(
+                    Modifier.weight(1f),
+                    "Pulang",
+                    data.totalPulang,
+                    Icons.Default.Logout
                 )
 
-                Text(
-                    text = "Detail →",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
+                SummaryValue(
+                    Modifier.weight(1f),
+                    "Kegiatan",
+                    data.totalKegiatan,
+                    Icons.Default.Event
                 )
             }
         }
     }
 }
 
-
-// =============================================================
-// ATTENDANCE SUMMARY
-// =============================================================
-
 @Composable
-private fun AttendanceSummaryCard(
-    onClick: () -> Unit
-) {
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-
-        shape = RoundedCornerShape(20.dp),
-
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 1.dp
-        )
-    ) {
-
-        Column(
-            modifier = Modifier.padding(16.dp)
-        ) {
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
-
-                    Text(
-                        text = "Bulan Oktober",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Text(
-                        text = "Ringkasan kehadiran",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Text(
-                    text = "Lihat rekap →",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-
-            Spacer(
-                modifier = Modifier.height(14.dp)
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-
-                SummaryItem(
-                    modifier = Modifier.weight(1f),
-                    title = "Hadir",
-                    value = "22",
-                    icon = Icons.Default.CheckCircle
-                )
-
-                SummaryItem(
-                    modifier = Modifier.weight(1f),
-                    title = "Terlambat",
-                    value = "2",
-                    icon = Icons.Default.Schedule
-                )
-
-                SummaryItem(
-                    modifier = Modifier.weight(1f),
-                    title = "Izin",
-                    value = "1",
-                    icon = Icons.Default.Event
-                )
-
-                SummaryItem(
-                    modifier = Modifier.weight(1f),
-                    title = "Sakit",
-                    value = "0",
-                    icon = Icons.Default.Info
-                )
-            }
-        }
-    }
-}
-
-
-// =============================================================
-// SUMMARY ITEM
-// =============================================================
-
-@Composable
-private fun SummaryItem(
+private fun SummaryValue(
     modifier: Modifier,
     title: String,
-    value: String,
+    value: Int,
     icon: ImageVector
 ) {
-
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(13.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(vertical = 10.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Icon(
+            icon,
+            null,
+            tint = Blue,
+            modifier = Modifier.size(19.dp)
+        )
 
-        Column(
-            modifier = Modifier.padding(
-                vertical = 11.dp,
-                horizontal = 5.dp
-            ),
+        Spacer(Modifier.height(4.dp))
 
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+        Text(
+            value.toString(),
+            fontWeight = FontWeight.Bold
+        )
 
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(19.dp)
-            )
-
-            Spacer(
-                modifier = Modifier.height(4.dp)
-            )
-
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        Text(
+            title,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
     }
 }
 
-
-// =============================================================
-// SYSTEM STATUS
-// =============================================================
+// ======================================================
+// MENU PEGAWAI
+// ======================================================
 
 @Composable
-private fun SystemStatusCard(
-    onLocationClick: () -> Unit
+private fun MenuCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
 ) {
-
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-
-        shape = RoundedCornerShape(20.dp),
-
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
+            .padding(horizontal = 16.dp)
+            .clickable { onClick() },
+        shape = RoundedCornerShape(15.dp)
     ) {
-
-        Column(
-            modifier = Modifier.padding(16.dp)
+        Row(
+            modifier = Modifier.padding(13.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, null, tint = Blue)
+            }
 
-            Text(
-                text = "Status Sistem",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
+            Spacer(Modifier.width(12.dp))
 
-            Spacer(
-                modifier = Modifier.height(12.dp)
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.bodyMedium
+                )
 
-            SystemStatusRow(
-                icon = Icons.Default.LocationOn,
-                title = "Lokasi",
-                description = "GPS aktif dan lokasi terdeteksi",
-                status = "Aktif",
-                statusColor = Color(0xFF2E7D32),
-                onClick = onLocationClick
-            )
-
-            Spacer(
-                modifier = Modifier.height(10.dp)
-            )
-
-            SystemStatusRow(
-                icon = Icons.Default.CloudDone,
-                title = "Sinkronisasi",
-                description = "Data absensi tersimpan ke server",
-                status = "Online",
-                statusColor = Color(0xFF2E7D32),
-                onClick = {}
-            )
-        }
-    }
-}
-
-
-// =============================================================
-// SYSTEM STATUS ROW
-// =============================================================
-
-@Composable
-private fun SystemStatusRow(
-    icon: ImageVector,
-    title: String,
-    description: String,
-    status: String,
-    statusColor: Color,
-    onClick: () -> Unit
-) {
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable {
-                onClick()
-            },
-
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(
-                    MaterialTheme.colorScheme.primaryContainer
-                ),
-
-            contentAlignment = Alignment.Center
-        ) {
+                Text(
+                    subtitle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
 
             Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
+                Icons.Default.ChevronRight,
+                null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+}
 
-        Spacer(
-            modifier = Modifier.size(10.dp)
+// ======================================================
+// NAVIGASI BAWAH
+// ======================================================
+
+@Composable
+private fun PegawaiBottomNavigation(navController: NavController) {
+    NavigationBar {
+        NavigationBarItem(
+            selected = true,
+            onClick = {},
+            icon = { Icon(Icons.Default.Home, "Beranda") },
+            label = { Text("Beranda") }
         )
 
-        Column(
-            modifier = Modifier.weight(1f)
-        ) {
+        NavigationBarItem(
+            selected = false,
+            onClick = {
+                navController.navigate(Screen.RiwayatAbsensi.route)
+            },
+            icon = { Icon(Icons.Default.Assessment, "Riwayat") },
+            label = { Text("Riwayat") }
+        )
 
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold
-            )
+        NavigationBarItem(
+            selected = false,
+            onClick = {
+                navController.navigate(Screen.Notifikasi.route)
+            },
+            icon = { Icon(Icons.Default.Notifications, "Notifikasi") },
+            label = { Text("Notifikasi") }
+        )
 
-            Text(
-                text = description,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        Text(
-            text = status,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = statusColor
+        NavigationBarItem(
+            selected = false,
+            onClick = {
+                navController.navigate(Screen.PengaturanAkun.route)
+            },
+            icon = { Icon(Icons.Default.MoreHoriz, "Lainnya") },
+            label = { Text("Lainnya") }
         )
     }
 }
 
+// ======================================================
+// FORMAT TANGGAL DAN WAKTU
+// ======================================================
 
-// =============================================================
-// BOTTOM NAVIGATION
-// =============================================================
-
-@Composable
-private fun PegawaiBottomNavigation(
-    navController: NavController
-) {
-
-    NavigationBar(
-        modifier = Modifier.navigationBarsPadding()
-    ) {
-
-        // HOME
-
-        NavigationBarItem(
-            selected = true,
-
-            onClick = {
-                // sudah di dashboard
-            },
-
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Home,
-                    contentDescription = "Beranda"
-                )
-            },
-
-            label = {
-                Text("Beranda")
-            }
+private fun formatTanggal(tanggal: String): String {
+    return try {
+        val input = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val output = SimpleDateFormat(
+            "EEEE, d MMMM yyyy",
+            Locale("id", "ID")
         )
 
+        output.format(input.parse(tanggal) ?: return tanggal)
+    } catch (e: Exception) {
+        tanggal
+    }
+}
 
-        // RIWAYAT
+private fun formatJam(jam: String?): String {
+    if (jam.isNullOrBlank()) return "Belum"
 
-        NavigationBarItem(
-            selected = false,
+    return try {
+        if (jam.length >= 16) jam.substring(11, 16) else jam.take(5)
+    } catch (e: Exception) {
+        jam
+    }
+}
 
-            onClick = {
-                navController.navigate(
-                    Screen.RiwayatAbsensi.route
-                )
-            },
+private fun formatPeriode(periode: String): String {
+    if (periode.isBlank()) return "Bulan ini"
 
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Assessment,
-                    contentDescription = "Riwayat"
-                )
-            },
+    return try {
+        val input = SimpleDateFormat("yyyy-MM", Locale.US)
+        val output = SimpleDateFormat("MMMM yyyy", Locale("id", "ID"))
 
-            label = {
-                Text("Riwayat")
-            }
-        )
-
-
-        // NOTIFIKASI
-
-        NavigationBarItem(
-            selected = false,
-
-            onClick = {
-                navController.navigate(
-                    Screen.Notifikasi.route
-                )
-            },
-
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Notifications,
-                    contentDescription = "Notifikasi"
-                )
-            },
-
-            label = {
-                Text("Notifikasi")
-            }
-        )
-
-
-        // LAINNYA
-
-        NavigationBarItem(
-            selected = false,
-
-            onClick = {
-                navController.navigate(
-                    Screen.PengaturanAkun.route
-                )
-            },
-
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.MoreHoriz,
-                    contentDescription = "Lainnya"
-                )
-            },
-
-            label = {
-                Text("Lainnya")
-            }
-        )
+        output.format(input.parse(periode) ?: return periode)
+    } catch (e: Exception) {
+        periode
     }
 }

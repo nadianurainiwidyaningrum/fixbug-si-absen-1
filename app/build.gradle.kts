@@ -33,11 +33,8 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility =
-            JavaVersion.VERSION_11
-
-        targetCompatibility =
-            JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
     }
 
     kotlinOptions {
@@ -51,53 +48,42 @@ android {
 
 dependencies {
 
-    implementation("androidx.compose.material:material-icons-extended")
+    // COMPOSE MATERIAL ICONS
+    implementation(
+        "androidx.compose.material:material-icons-extended"
+    )
 
+    // ANDROID CORE
     implementation(libs.androidx.core.ktx)
-
     implementation(libs.androidx.lifecycle.runtime.ktx)
-
     implementation(libs.androidx.activity.compose)
 
+    // NAVIGATION
     implementation(libs.androidx.navigation.compose)
 
-    implementation(
-        platform(libs.androidx.compose.bom)
-    )
-
+    // JETPACK COMPOSE
+    implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
-
     implementation(libs.androidx.ui.graphics)
-
-    implementation(
-        libs.androidx.ui.tooling.preview
-    )
-
+    implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
 
+    // OFFLINE DATABASE
+    // Menggunakan SQLite bawaan Android.
+
+    // BACKGROUND SYNC
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
+
+    // UNIT TEST
     testImplementation(libs.junit)
 
-    androidTestImplementation(
-        libs.androidx.junit
-    )
+    // ANDROID TEST
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.espresso.core)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.ui.test.junit4)
 
-    androidTestImplementation(
-        libs.androidx.espresso.core
-    )
-
-    androidTestImplementation(
-        platform(libs.androidx.compose.bom)
-    )
-
-    androidTestImplementation(
-        libs.androidx.ui.test.junit4
-    )
-
-    debugImplementation(
-        libs.androidx.ui.tooling
-    )
-
-    debugImplementation(
-        libs.androidx.ui.test.manifest
-    )
+    // DEBUG
+    debugImplementation(libs.androidx.ui.tooling)
+    debugImplementation(libs.androidx.ui.test.manifest)
 }

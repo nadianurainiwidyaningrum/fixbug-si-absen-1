@@ -1,636 +1,1172 @@
+
 package com.example.si_absen.ui.admin
 
+import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Announcement
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavController
-import com.example.si_absen.ui.navigation.Screen
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavHostController
+import com.example.si_absen.ui.data.ApiService
+import com.example.si_absen.ui.data.PengumumanApi
+import kotlinx.coroutines.launch
 
-data class PengumumanItem(
-    val id: Int,
-    val judul: String,
-    val tanggal: String,
-    val status: String
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * HALAMAN ADMIN PENGUMUMAN
+ */
 @Composable
 fun PengumumanAdminScreen(
-    navController: NavController
+    navController: NavHostController
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val warna = MaterialTheme.colorScheme
 
-    val data = remember {
-        listOf(
-            PengumumanItem(
-                id = 1,
-                judul = "Rapat Kalurahan",
-                tanggal = "15 September 2026",
-                status = "Aktif"
-            ),
-            PengumumanItem(
-                id = 2,
-                judul = "Kerja Bakti Lingkungan",
-                tanggal = "20 September 2026",
-                status = "Aktif"
-            ),
-            PengumumanItem(
-                id = 3,
-                judul = "Pelatihan Sistem Absensi",
-                tanggal = "25 September 2026",
-                status = "Draft"
-            )
-        )
+    var daftarPengumuman by remember {
+        mutableStateOf<List<PengumumanApi>>(emptyList())
     }
 
-    var searchQuery by remember {
+    var sedangMemuat by remember {
+        mutableStateOf(true)
+    }
+
+    var sedangMenyimpan by remember {
+        mutableStateOf(false)
+    }
+
+    var pesanError by remember {
         mutableStateOf("")
     }
 
-    val filteredData = remember(searchQuery) {
-        data.filter {
-            it.judul.contains(
-                searchQuery,
-                ignoreCase = true
-            )
+    var pengumumanDipilih by remember {
+        mutableStateOf<PengumumanApi?>(null)
+    }
+
+    var tampilDialogForm by remember {
+        mutableStateOf(false)
+    }
+
+    var tampilDialogHapus by remember {
+        mutableStateOf(false)
+    }
+
+    var pengumumanUntukDihapus by remember {
+        mutableStateOf<PengumumanApi?>(null)
+    }
+
+    var filterStatus by remember {
+        mutableStateOf("semua")
+    }
+
+    fun tampilkanPesan(pesan: String) {
+        Toast.makeText(
+            context,
+            pesan,
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    fun muatPengumuman() {
+        scope.launch {
+            sedangMemuat = true
+            pesanError = ""
+
+            try {
+                val response = ApiService.getPengumuman(context)
+                daftarPengumuman = response.pengumuman
+            } catch (e: Exception) {
+                pesanError = e.message
+                    ?: "Gagal mengambil data pengumuman."
+            } finally {
+                sedangMemuat = false
+            }
         }
     }
 
-    val totalAktif = data.count {
-        it.status == "Aktif"
+    fun simpanPengumuman(
+        id: String?,
+        judul: String,
+        isi: String,
+        prioritas: String,
+        tanggalMulai: String?,
+        tanggalSelesai: String?,
+        status: String
+    ) {
+        scope.launch {
+            sedangMenyimpan = true
+
+            try {
+                val response = if (id.isNullOrBlank()) {
+                    ApiService.tambahPengumuman(
+                        context = context,
+                        judul = judul,
+                        isi = isi,
+                        prioritas = prioritas,
+                        tanggalMulai = tanggalMulai,
+                        tanggalSelesai = tanggalSelesai,
+                        status = status
+                    )
+                } else {
+                    ApiService.editPengumuman(
+                        context = context,
+                        id = id,
+                        judul = judul,
+                        isi = isi,
+                        prioritas = prioritas,
+                        tanggalMulai = tanggalMulai,
+                        tanggalSelesai = tanggalSelesai,
+                        status = status
+                    )
+                }
+
+                if (response.success) {
+                    tampilDialogForm = false
+                    pengumumanDipilih = null
+                    tampilkanPesan(response.message)
+                    muatPengumuman()
+                } else {
+                    tampilkanPesan(response.message)
+                }
+            } catch (e: Exception) {
+                tampilkanPesan(
+                    e.message ?: "Gagal menyimpan pengumuman."
+                )
+            } finally {
+                sedangMenyimpan = false
+            }
+        }
     }
 
-    val totalDraft = data.count {
-        it.status == "Draft"
+    fun hapusPengumuman(item: PengumumanApi) {
+        scope.launch {
+            sedangMenyimpan = true
+
+            try {
+                val response = ApiService.hapusPengumuman(
+                    context = context,
+                    id = item.id
+                )
+
+                if (response.success) {
+                    tampilDialogHapus = false
+                    pengumumanUntukDihapus = null
+                    tampilkanPesan(response.message)
+                    muatPengumuman()
+                } else {
+                    tampilkanPesan(response.message)
+                }
+            } catch (e: Exception) {
+                tampilkanPesan(
+                    e.message ?: "Gagal menghapus pengumuman."
+                )
+            } finally {
+                sedangMenyimpan = false
+            }
+        }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    fun ubahStatus(item: PengumumanApi) {
+        scope.launch {
+            try {
+                val statusBaru = if (item.status == "aktif") {
+                    "nonaktif"
+                } else {
+                    "aktif"
+                }
 
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
+                val response = ApiService.ubahStatusPengumuman(
+                    context = context,
+                    id = item.id,
+                    status = statusBaru
+                )
 
+                if (response.success) {
+                    tampilkanPesan(response.message)
+                    muatPengumuman()
+                } else {
+                    tampilkanPesan(response.message)
+                }
+            } catch (e: Exception) {
+                tampilkanPesan(
+                    e.message ?: "Gagal mengubah status pengumuman."
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        muatPengumuman()
+    }
+
+    val daftarDitampilkan = when (filterStatus) {
+        "aktif" -> daftarPengumuman.filter {
+            it.status == "aktif"
+        }
+
+        "nonaktif" -> daftarPengumuman.filter {
+            it.status == "nonaktif"
+        }
+
+        else -> daftarPengumuman
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(warna.background)
+    ) {
+        // HEADER
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(warna.surface)
+                .padding(20.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = {
+                        navController.popBackStack()
+                    }
+                ) {
+                    Text(
+                        text = "‹ Kembali",
+                        color = warna.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                TextButton(
+                    onClick = {
+                        muatPengumuman()
+                    }
+                ) {
+                    Text(
+                        text = "Muat ulang",
+                        color = warna.primary
+                    )
+                }
+            }
+
+            Text(
+                text = "Manajemen Pengumuman",
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                color = warna.onSurface
+            )
+
+            Spacer(modifier = Modifier.height(5.dp))
+
+            Text(
+                text = "Kelola informasi dan pengumuman untuk pengguna aplikasi SI Absen.",
+                fontSize = 13.sp,
+                color = warna.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Button(
+                onClick = {
+                    pengumumanDipilih = null
+                    tampilDialogForm = true
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(
+                    text = "+ Tambah Pengumuman",
+                    modifier = Modifier.padding(vertical = 5.dp),
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        // RINGKASAN
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            KartuRingkasanPengumuman(
+                judul = "Total",
+                jumlah = daftarPengumuman.size.toString(),
+                warna = warna.primary,
+                modifier = Modifier.weight(1f)
+            )
+
+            KartuRingkasanPengumuman(
+                judul = "Aktif",
+                jumlah = daftarPengumuman.count {
+                    it.status == "aktif"
+                }.toString(),
+                warna = warna.tertiary,
+                modifier = Modifier.weight(1f)
+            )
+
+            KartuRingkasanPengumuman(
+                judul = "Nonaktif",
+                jumlah = daftarPengumuman.count {
+                    it.status == "nonaktif"
+                }.toString(),
+                warna = warna.secondary,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        // FILTER
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                "semua" to "Semua",
+                "aktif" to "Aktif",
+                "nonaktif" to "Nonaktif"
+            ).forEach { (value, label) ->
+
+                val terpilih = filterStatus == value
+
+                Button(
+                    onClick = {
+                        filterStatus = value
+                    },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (terpilih) {
+                            warna.primary
+                        } else {
+                            warna.surface
+                        },
+                        contentColor = if (terpilih) {
+                            warna.onPrimary
+                        } else {
+                            warna.onSurface
+                        }
+                    ),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // DAFTAR PENGUMUMAN
+        when {
+            sedangMemuat -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+
+            pesanError.isNotBlank() && daftarPengumuman.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         Text(
-                            text = "Pengumuman",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                            text = pesanError,
+                            color = warna.error,
+                            textAlign = TextAlign.Center
                         )
 
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Button(
+                            onClick = {
+                                muatPengumuman()
+                            }
+                        ) {
+                            Text("Coba Lagi")
+                        }
+                    }
+                }
+            }
+
+            daftarDitampilkan.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         Text(
-                            text = "Kelola informasi untuk pengguna aplikasi",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "Belum Ada Pengumuman",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = warna.onSurface
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Text(
+                            text = "Pengumuman yang dibuat akan muncul di halaman ini.",
+                            fontSize = 13.sp,
+                            color = warna.onSurfaceVariant,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }
+            }
+
+            else -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 16.dp,
+                        vertical = 8.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(
+                        items = daftarDitampilkan,
+                        key = { it.id }
+                    ) { item ->
+                        KartuPengumumanAdmin(
+                            pengumuman = item,
+                            onEdit = {
+                                pengumumanDipilih = item
+                                tampilDialogForm = true
+                            },
+                            onDelete = {
+                                pengumumanUntukDihapus = item
+                                tampilDialogHapus = true
+                            },
+                            onToggleStatus = {
+                                ubahStatus(item)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // DIALOG TAMBAH DAN EDIT
+    if (tampilDialogForm) {
+        FormPengumumanDialog(
+            pengumuman = pengumumanDipilih,
+            sedangMenyimpan = sedangMenyimpan,
+            onDismiss = {
+                if (!sedangMenyimpan) {
+                    tampilDialogForm = false
+                    pengumumanDipilih = null
+                }
+            },
+            onSave = { judul, isi, prioritas, mulai, selesai, status ->
+                simpanPengumuman(
+                    id = pengumumanDipilih?.id,
+                    judul = judul,
+                    isi = isi,
+                    prioritas = prioritas,
+                    tanggalMulai = mulai,
+                    tanggalSelesai = selesai,
+                    status = status
+                )
+            }
+        )
+    }
+
+    // DIALOG KONFIRMASI HAPUS
+    if (tampilDialogHapus && pengumumanUntukDihapus != null) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!sedangMenyimpan) {
+                    tampilDialogHapus = false
+                    pengumumanUntukDihapus = null
+                }
+            },
+            title = {
+                Text(
+                    text = "Hapus Pengumuman",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "Apakah kamu yakin ingin menghapus pengumuman \"${pengumumanUntukDihapus?.judul}\"?"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pengumumanUntukDihapus?.let {
+                            hapusPengumuman(it)
+                        }
+                    },
+                    enabled = !sedangMenyimpan,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = warna.error
+                    )
+                ) {
+                    Text("Hapus")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        tampilDialogHapus = false
+                        pengumumanUntukDihapus = null
+                    },
+                    enabled = !sedangMenyimpan
+                ) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+}
+
+/**
+ * KARTU RINGKASAN
+ */
+@Composable
+private fun KartuRingkasanPengumuman(
+    judul: String,
+    jumlah: String,
+    warna: Color,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        shape = RoundedCornerShape(14.dp),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 2.dp
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp)
+        ) {
+            Text(
+                text = judul,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = jumlah,
+                fontSize = 23.sp,
+                fontWeight = FontWeight.Bold,
+                color = warna
+            )
+        }
+    }
+}
+
+/**
+ * KARTU DATA PENGUMUMAN
+ */
+@Composable
+private fun KartuPengumumanAdmin(
+    pengumuman: PengumumanApi,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onToggleStatus: () -> Unit
+) {
+    val warna = MaterialTheme.colorScheme
+
+    val warnaPrioritas = when (pengumuman.prioritas) {
+        "sangat_penting" -> warna.error
+        "penting" -> warna.tertiary
+        else -> warna.primary
+    }
+
+    val labelPrioritas = when (pengumuman.prioritas) {
+        "sangat_penting" -> "Sangat Penting"
+        "penting" -> "Penting"
+        else -> "Normal"
+    }
+
+    val aktif = pengumuman.status == "aktif"
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = warna.surface
+        ),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 2.dp
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    color = warnaPrioritas.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = labelPrioritas,
+                        modifier = Modifier.padding(
+                            horizontal = 10.dp,
+                            vertical = 5.dp
+                        ),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = warnaPrioritas
+                    )
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                Surface(
+                    color = if (aktif) {
+                        warna.tertiary.copy(alpha = 0.12f)
+                    } else {
+                        warna.surfaceVariant
+                    },
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = if (aktif) "Aktif" else "Nonaktif",
+                        modifier = Modifier.padding(
+                            horizontal = 10.dp,
+                            vertical = 5.dp
+                        ),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (aktif) {
+                            warna.tertiary
+                        } else {
+                            warna.onSurfaceVariant
+                        }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = pengumuman.judul,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = warna.onSurface
+            )
+
+            Spacer(modifier = Modifier.height(7.dp))
+
+            Text(
+                text = pengumuman.isi,
+                fontSize = 13.sp,
+                color = warna.onSurfaceVariant,
+                lineHeight = 19.sp
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = "Mulai: ${formatTanggalPengumuman(pengumuman.tanggalMulai)}",
+                fontSize = 11.sp,
+                color = warna.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(3.dp))
+
+            Text(
+                text = "Selesai: ${formatTanggalPengumuman(pengumuman.tanggalSelesai)}",
+                fontSize = 11.sp,
+                color = warna.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(3.dp))
+
+            Text(
+                text = "Dibuat: ${pengumuman.createdAt.ifBlank { "-" }}",
+                fontSize = 11.sp,
+                color = warna.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                TextButton(
+                    onClick = onToggleStatus,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = if (aktif) "Nonaktifkan" else "Aktifkan",
+                        fontSize = 11.sp,
+                        color = if (aktif) {
+                            warna.tertiary
+                        } else {
+                            warna.primary
+                        }
+                    )
+                }
+
+                TextButton(
+                    onClick = onEdit,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = "Edit",
+                        fontSize = 12.sp,
+                        color = warna.primary
+                    )
+                }
+
+                TextButton(
+                    onClick = onDelete,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = "Hapus",
+                        fontSize = 12.sp,
+                        color = warna.error
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * DIALOG FORM TAMBAH DAN EDIT PENGUMUMAN
+ */
+@Composable
+private fun FormPengumumanDialog(
+    pengumuman: PengumumanApi?,
+    sedangMenyimpan: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (
+        judul: String,
+        isi: String,
+        prioritas: String,
+        tanggalMulai: String?,
+        tanggalSelesai: String?,
+        status: String
+    ) -> Unit
+) {
+    val warna = MaterialTheme.colorScheme
+
+    var judul by remember(pengumuman?.id) {
+        mutableStateOf(pengumuman?.judul.orEmpty())
+    }
+
+    var isi by remember(pengumuman?.id) {
+        mutableStateOf(pengumuman?.isi.orEmpty())
+    }
+
+    var prioritas by remember(pengumuman?.id) {
+        mutableStateOf(pengumuman?.prioritas ?: "normal")
+    }
+
+    var tanggalMulai by remember(pengumuman?.id) {
+        mutableStateOf(
+            pengumuman?.tanggalMulai
+                ?.take(10)
+                ?.takeIf { it.isNotBlank() }
+                .orEmpty()
+        )
+    }
+
+    var tanggalSelesai by remember(pengumuman?.id) {
+        mutableStateOf(
+            pengumuman?.tanggalSelesai
+                ?.take(10)
+                ?.takeIf { it.isNotBlank() }
+                .orEmpty()
+        )
+    }
+
+    var status by remember(pengumuman?.id) {
+        mutableStateOf(pengumuman?.status ?: "aktif")
+    }
+
+    var prioritasTerbuka by remember {
+        mutableStateOf(false)
+    }
+
+    var statusTerbuka by remember {
+        mutableStateOf(false)
+    }
+
+    var pesanValidasi by remember {
+        mutableStateOf("")
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (pengumuman == null) {
+                    "Tambah Pengumuman"
+                } else {
+                    "Edit Pengumuman"
+                },
+                fontWeight = FontWeight.Bold
             )
         },
-
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    navController.navigate(
-                        Screen.TambahPengumuman.route
-                    )
-                },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(480.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Tambah Pengumuman"
-                )
-            }
-        }
-    ) { paddingValues ->
-
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    MaterialTheme.colorScheme.background
-                )
-                .padding(paddingValues),
-
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 16.dp,
-                bottom = 90.dp
-            ),
-
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-
-            // HEADER
-
-            item {
-
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primary
-                    )
-                ) {
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-
-                        Box(
-                            modifier = Modifier
-                                .size(52.dp)
-                                .clip(RoundedCornerShape(15.dp))
-                                .background(
-                                    MaterialTheme.colorScheme.onPrimary.copy(
-                                        alpha = 0.15f
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-
-                            Icon(
-                                imageVector = Icons.Default.Announcement,
-                                contentDescription = null,
-                                modifier = Modifier.size(28.dp),
-                                tint = MaterialTheme.colorScheme.onPrimary
-                            )
-                        }
-
-                        Spacer(
-                            modifier = Modifier.width(14.dp)
-                        )
-
-                        Column(
-                            modifier = Modifier.weight(1f)
-                        ) {
-
-                            Text(
-                                text = "Pengumuman Kalurahan",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-
-                            Spacer(
-                                modifier = Modifier.height(3.dp)
-                            )
-
-                            Text(
-                                text = "Sampaikan informasi penting kepada pengguna SI ABSEN.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimary.copy(
-                                    alpha = 0.85f
-                                )
-                            )
-                        }
-                    }
-                }
-            }
-
-            // RINGKASAN
-
-            item {
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-
-                    AnnouncementSummaryCard(
-                        modifier = Modifier.weight(1f),
-                        title = "Total",
-                        value = data.size.toString(),
-                        icon = Icons.Default.Announcement
-                    )
-
-                    AnnouncementSummaryCard(
-                        modifier = Modifier.weight(1f),
-                        title = "Aktif",
-                        value = totalAktif.toString(),
-                        icon = Icons.Default.Info
-                    )
-
-                    AnnouncementSummaryCard(
-                        modifier = Modifier.weight(1f),
-                        title = "Draft",
-                        value = totalDraft.toString(),
-                        icon = Icons.Default.Edit
-                    )
-                }
-            }
-
-            // PENCARIAN
-
-            item {
-
                 OutlinedTextField(
-                    value = searchQuery,
+                    value = judul,
                     onValueChange = {
-                        searchQuery = it
+                        judul = it
+                        pesanValidasi = ""
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
                     label = {
-                        Text("Cari Pengumuman")
+                        Text("Judul Pengumuman")
                     },
                     placeholder = {
                         Text("Masukkan judul pengumuman")
                     },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = null
-                        )
+                    singleLine = true,
+                    enabled = !sedangMenyimpan
+                )
+
+                OutlinedTextField(
+                    value = isi,
+                    onValueChange = {
+                        isi = it
+                        pesanValidasi = ""
                     },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-
-                            IconButton(
-                                onClick = {
-                                    searchQuery = ""
-                                }
-                            ) {
-
-                                Icon(
-                                    imageVector = Icons.Default.Clear,
-                                    contentDescription = "Hapus pencarian"
-                                )
-                            }
-                        }
-                    }
-                )
-            }
-
-            // DAFTAR
-
-            item {
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-
-                    Column(
-                        modifier = Modifier.weight(1f)
-                    ) {
-
-                        Text(
-                            text = "Daftar Pengumuman",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-
-                        Spacer(
-                            modifier = Modifier.height(2.dp)
-                        )
-
-                        Text(
-                            text = "${filteredData.size} pengumuman ditemukan",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            if (filteredData.isEmpty()) {
-
-                item {
-
-                    EmptyAnnouncementState()
-                }
-
-            } else {
-
-                items(
-                    items = filteredData,
-                    key = {
-                        it.id
-                    }
-                ) { item ->
-
-                    PengumumanCard(
-                        item = item
-                    )
-                }
-            }
-
-            // INFORMASI
-
-            item {
-
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
-                ) {
-
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-
-                        Icon(
-                            imageVector = Icons.Default.Info,
-                            contentDescription = null,
-                            modifier = Modifier.size(21.dp),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-
-                        Spacer(
-                            modifier = Modifier.width(10.dp)
-                        )
-
-                        Column {
-
-                            Text(
-                                text = "Informasi",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-
-                            Spacer(
-                                modifier = Modifier.height(4.dp)
-                            )
-
-                            Text(
-                                text = "Gunakan tombol + untuk membuat pengumuman baru. Pengumuman aktif dapat digunakan untuk menyampaikan informasi kepada pengguna aplikasi.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AnnouncementSummaryCard(
-    modifier: Modifier = Modifier,
-    title: String,
-    value: String,
-    icon: ImageVector
-) {
-
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 1.dp
-        )
-    ) {
-
-        Column(
-            modifier = Modifier.padding(14.dp)
-        ) {
-
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.primary
-            )
-
-            Spacer(
-                modifier = Modifier.height(8.dp)
-            )
-
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun PengumumanCard(
-    item: PengumumanItem
-) {
-
-    val isAktif = item.status == "Aktif"
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 1.dp
-        )
-    ) {
-
-        Column(
-            modifier = Modifier.padding(16.dp)
-        ) {
-
-            Row(
-                verticalAlignment = Alignment.Top
-            ) {
-
-                Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (isAktif) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            }
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
+                        .fillMaxWidth()
+                        .weight(1f),
+                    label = {
+                        Text("Isi Pengumuman")
+                    },
+                    placeholder = {
+                        Text("Tuliskan isi pengumuman...")
+                    },
+                    enabled = !sedangMenyimpan
+                )
 
-                    Icon(
-                        imageVector = Icons.Default.Announcement,
-                        contentDescription = null,
-                        modifier = Modifier.size(21.dp),
-                        tint = if (isAktif) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
+                // PRIORITAS
+                Column {
+                    Text(
+                        text = "Prioritas",
+                        fontSize = 12.sp,
+                        color = warna.onSurfaceVariant
+                    )
+
+                    Box {
+                        Button(
+                            onClick = {
+                                prioritasTerbuka = true
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = warna.secondaryContainer,
+                                contentColor = warna.onSecondaryContainer
+                            )
+                        ) {
+                            Text(
+                                when (prioritas) {
+                                    "penting" -> "Penting"
+                                    "sangat_penting" -> "Sangat Penting"
+                                    else -> "Normal"
+                                }
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = prioritasTerbuka,
+                            onDismissRequest = {
+                                prioritasTerbuka = false
+                            }
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text("Normal")
+                                },
+                                onClick = {
+                                    prioritas = "normal"
+                                    prioritasTerbuka = false
+                                }
+                            )
+
+                            DropdownMenuItem(
+                                text = {
+                                    Text("Penting")
+                                },
+                                onClick = {
+                                    prioritas = "penting"
+                                    prioritasTerbuka = false
+                                }
+                            )
+
+                            DropdownMenuItem(
+                                text = {
+                                    Text("Sangat Penting")
+                                },
+                                onClick = {
+                                    prioritas = "sangat_penting"
+                                    prioritasTerbuka = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = tanggalMulai,
+                    onValueChange = {
+                        tanggalMulai = it
+                        pesanValidasi = ""
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = {
+                        Text("Tanggal Mulai (Opsional)")
+                    },
+                    placeholder = {
+                        Text("YYYY-MM-DD")
+                    },
+                    singleLine = true,
+                    enabled = !sedangMenyimpan
+                )
+
+                OutlinedTextField(
+                    value = tanggalSelesai,
+                    onValueChange = {
+                        tanggalSelesai = it
+                        pesanValidasi = ""
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = {
+                        Text("Tanggal Selesai (Opsional)")
+                    },
+                    placeholder = {
+                        Text("YYYY-MM-DD")
+                    },
+                    singleLine = true,
+                    enabled = !sedangMenyimpan
+                )
+
+                // STATUS
+                Column {
+                    Text(
+                        text = "Status Pengumuman",
+                        fontSize = 12.sp,
+                        color = warna.onSurfaceVariant
+                    )
+
+                    Box {
+                        Button(
+                            onClick = {
+                                statusTerbuka = true
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = warna.secondaryContainer,
+                                contentColor = warna.onSecondaryContainer
+                            )
+                        ) {
+                            Text(
+                                if (status == "aktif") {
+                                    "Aktif"
+                                } else {
+                                    "Nonaktif"
+                                }
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = statusTerbuka,
+                            onDismissRequest = {
+                                statusTerbuka = false
+                            }
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text("Aktif")
+                                },
+                                onClick = {
+                                    status = "aktif"
+                                    statusTerbuka = false
+                                }
+                            )
+
+                            DropdownMenuItem(
+                                text = {
+                                    Text("Nonaktif")
+                                },
+                                onClick = {
+                                    status = "nonaktif"
+                                    statusTerbuka = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                if (pesanValidasi.isNotBlank()) {
+                    Text(
+                        text = pesanValidasi,
+                        color = warna.error,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    when {
+                        judul.isBlank() -> {
+                            pesanValidasi =
+                                "Judul pengumuman wajib diisi."
+                        }
+
+                        isi.isBlank() -> {
+                            pesanValidasi =
+                                "Isi pengumuman wajib diisi."
+                        }
+
+                        tanggalMulai.isNotBlank() &&
+                                !tanggalMulai.matches(
+                                    Regex("^\\d{4}-\\d{2}-\\d{2}$")
+                                ) -> {
+                            pesanValidasi =
+                                "Format tanggal mulai harus YYYY-MM-DD."
+                        }
+
+                        tanggalSelesai.isNotBlank() &&
+                                !tanggalSelesai.matches(
+                                    Regex("^\\d{4}-\\d{2}-\\d{2}$")
+                                ) -> {
+                            pesanValidasi =
+                                "Format tanggal selesai harus YYYY-MM-DD."
+                        }
+
+                        tanggalMulai.isNotBlank() &&
+                                tanggalSelesai.isNotBlank() &&
+                                tanggalSelesai < tanggalMulai -> {
+                            pesanValidasi =
+                                "Tanggal selesai tidak boleh sebelum tanggal mulai."
+                        }
+
+                        else -> {
+                            onSave(
+                                judul.trim(),
+                                isi.trim(),
+                                prioritas,
+                                tanggalMulai
+                                    .takeIf { it.isNotBlank() }
+                                    ?.let { "$it 00:00:00" },
+                                tanggalSelesai
+                                    .takeIf { it.isNotBlank() }
+                                    ?.let { "$it 23:59:59" },
+                                status
+                            )
+                        }
+                    }
+                },
+                enabled = !sedangMenyimpan
+            ) {
+                if (sedangMenyimpan) {
+                    CircularProgressIndicator(
+                        modifier = Modifier
+                            .width(18.dp)
+                            .height(18.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text(
+                        if (pengumuman == null) {
+                            "Simpan"
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            "Simpan Perubahan"
                         }
                     )
                 }
-
-                Spacer(
-                    modifier = Modifier.width(12.dp)
-                )
-
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-
-                        Text(
-                            text = item.judul,
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-
-                        Spacer(
-                            modifier = Modifier.width(8.dp)
-                        )
-
-                        StatusChip(
-                            status = item.status
-                        )
-                    }
-
-                    Spacer(
-                        modifier = Modifier.height(7.dp)
-                    )
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-
-                        Icon(
-                            imageVector = Icons.Default.Schedule,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        Spacer(
-                            modifier = Modifier.width(5.dp)
-                        )
-
-                        Text(
-                            text = item.tanggal,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !sedangMenyimpan
+            ) {
+                Text("Batal")
             }
         }
-    }
+    )
 }
 
-@Composable
-private fun StatusChip(
-    status: String
-) {
-
-    val isAktif = status == "Aktif"
-
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = if (isAktif) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        }
-    ) {
-
-        Text(
-            text = status,
-            modifier = Modifier.padding(
-                horizontal = 9.dp,
-                vertical = 5.dp
-            ),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = if (isAktif) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            }
-        )
+private fun formatTanggalPengumuman(
+    tanggal: String
+): String {
+    if (tanggal.isBlank() || tanggal == "null") {
+        return "Tidak ditentukan"
     }
-}
 
-@Composable
-private fun EmptyAnnouncementState() {
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
-    ) {
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-
-            Icon(
-                imageVector = Icons.Default.Search,
-                contentDescription = null,
-                modifier = Modifier.size(40.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(
-                modifier = Modifier.height(10.dp)
-            )
-
-            Text(
-                text = "Pengumuman tidak ditemukan",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-
-            Spacer(
-                modifier = Modifier.height(4.dp)
-            )
-
-            Text(
-                text = "Coba gunakan kata kunci pencarian yang berbeda.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
+    return tanggal.take(10)
 }

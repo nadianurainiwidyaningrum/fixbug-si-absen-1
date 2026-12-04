@@ -1,3 +1,4 @@
+
 package com.example.si_absen.ui.auth
 
 import androidx.compose.foundation.background
@@ -13,8 +14,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.example.si_absen.data.SessionManager
 import com.example.si_absen.ui.navigation.Screen
 import kotlinx.coroutines.delay
 
@@ -22,14 +25,36 @@ import kotlinx.coroutines.delay
 fun SplashScreen(
     navController: NavController
 ) {
+    val context = LocalContext.current
 
     LaunchedEffect(Unit) {
         delay(2500)
 
-        navController.navigate(
-            Screen.Login.route
+        val userId = SessionManager.getUserId(context)
+        val token = SessionManager.getToken(context)
+        val role = SessionManager.getRole(context)
+            .trim()
+            .lowercase()
+
+        val tujuan = if (
+            userId.isNotBlank() &&
+            token.isNotBlank()
         ) {
-            popUpTo(0)
+            when (role) {
+                "admin" -> Screen.DashboardAdmin.route
+                "pegawai" -> Screen.DashboardPegawai.route
+                "dukuh" -> Screen.DashboardDukuh.route
+                else -> Screen.Login.route
+            }
+        } else {
+            Screen.Login.route
+        }
+
+        navController.navigate(tujuan) {
+            popUpTo(Screen.Splash.route) {
+                inclusive = true
+            }
+            launchSingleTop = true
         }
     }
 
@@ -47,39 +72,36 @@ fun SplashScreen(
                 )
             )
     ) {
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 32.dp),
+                .padding(
+                    horizontal = 24.dp,
+                    vertical = 32.dp
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
 
-
             // APP ICON
-
-
             Box(
                 modifier = Modifier
                     .size(92.dp)
                     .clip(RoundedCornerShape(26.dp))
                     .background(
-                        color = colorScheme.surface.copy(alpha = 0.16f)
+                        color = colorScheme.surface.copy(
+                            alpha = 0.16f
+                        )
                     ),
                 contentAlignment = Alignment.Center
             ) {
-
                 Box(
                     modifier = Modifier
                         .size(64.dp)
                         .clip(CircleShape)
-                        .background(
-                            color = colorScheme.surface
-                        ),
+                        .background(colorScheme.surface),
                     contentAlignment = Alignment.Center
                 ) {
-
                     Icon(
                         imageVector = Icons.Default.Badge,
                         contentDescription = "SI ABSEN",
@@ -89,21 +111,16 @@ fun SplashScreen(
                 }
             }
 
-            Spacer(
-                modifier = Modifier.height(28.dp)
-            )
+            Spacer(modifier = Modifier.height(28.dp))
 
             // APP NAME
-
             Text(
                 text = "SI ABSEN",
                 color = colorScheme.onPrimary,
                 style = MaterialTheme.typography.headlineLarge
             )
 
-            Spacer(
-                modifier = Modifier.height(8.dp)
-            )
+            Spacer(modifier = Modifier.height(8.dp))
 
             Text(
                 text = "Sistem Informasi Absensi Pegawai",
@@ -111,9 +128,7 @@ fun SplashScreen(
                 style = MaterialTheme.typography.bodyMedium
             )
 
-            Spacer(
-                modifier = Modifier.height(4.dp)
-            )
+            Spacer(modifier = Modifier.height(4.dp))
 
             Text(
                 text = "Kalurahan Purwobinangun",
@@ -121,21 +136,16 @@ fun SplashScreen(
                 style = MaterialTheme.typography.bodyMedium
             )
 
-            Spacer(
-                modifier = Modifier.height(36.dp)
-            )
+            Spacer(modifier = Modifier.height(36.dp))
 
-           // LOADING
-
+            // LOADING
             CircularProgressIndicator(
                 modifier = Modifier.size(32.dp),
                 color = colorScheme.onPrimary,
                 strokeWidth = 3.dp
             )
 
-            Spacer(
-                modifier = Modifier.height(14.dp)
-            )
+            Spacer(modifier = Modifier.height(14.dp))
 
             Text(
                 text = "Memuat aplikasi...",
@@ -144,8 +154,7 @@ fun SplashScreen(
             )
         }
 
-       // COPYRIGHT
-
+        // COPYRIGHT
         Text(
             text = "© Kalurahan Purwobinangun",
             color = colorScheme.onPrimary.copy(alpha = 0.7f),

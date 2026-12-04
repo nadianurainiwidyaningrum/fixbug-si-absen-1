@@ -11,14 +11,21 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
+
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+
     repositories {
         google()
+
+        // Mirror Maven Central
+        maven {
+            url = uri("https://maven.aliyun.com/repository/central")
+        }
+
         mavenCentral()
     }
 }
 
 rootProject.name = "Siabsen"
 include(":app")
- 

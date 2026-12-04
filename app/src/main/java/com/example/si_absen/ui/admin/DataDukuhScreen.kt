@@ -1,3 +1,4 @@
+
 package com.example.si_absen.ui.admin
 
 import androidx.compose.foundation.background
@@ -21,65 +22,109 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavController
+import com.example.si_absen.ui.data.ApiService
+import com.example.si_absen.ui.data.DukuhApi
 import com.example.si_absen.ui.navigation.Screen
-
-data class DukuhDummy(
-    val id: Int,
-    val nama: String,
-    val wilayah: String,
-    val noHp: String
-)
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DataDukuhScreen(
     navController: NavController
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     var search by remember {
         mutableStateOf("")
     }
 
-    val dukuhList = listOf(
-        DukuhDummy(
-            id = 1,
-            nama = "Budi Santoso",
-            wilayah = "Klepu",
-            noHp = "081234567891"
-        ),
-        DukuhDummy(
-            id = 2,
-            nama = "Slamet Riyadi",
-            wilayah = "Ngaglik",
-            noHp = "081234567892"
-        ),
-        DukuhDummy(
-            id = 3,
-            nama = "Agus Prasetyo",
-            wilayah = "Ngebel",
-            noHp = "081234567893"
-        ),
-        DukuhDummy(
-            id = 4,
-            nama = "Rudi Hartono",
-            wilayah = "Purwobinangun",
-            noHp = "081234567894"
-        )
-    )
+    var dukuhList by remember {
+        mutableStateOf<List<DukuhApi>>(emptyList())
+    }
 
-    val filteredList = dukuhList.filter {
-        it.nama.contains(
-            search,
-            ignoreCase = true
-        ) ||
-                it.wilayah.contains(
-                    search,
-                    ignoreCase = true
-                ) ||
-                it.noHp.contains(
-                    search,
-                    ignoreCase = true
-                )
+    var totalDukuh by remember {
+        mutableIntStateOf(0)
+    }
+
+    var jumlahDitemukan by remember {
+        mutableIntStateOf(0)
+    }
+
+    var isLoading by remember {
+        mutableStateOf(true)
+    }
+
+    var isSaving by remember {
+        mutableStateOf(false)
+    }
+
+    var errorMessage by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    var tambahError by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    var refreshKey by remember {
+        mutableIntStateOf(0)
+    }
+
+    var showTambahDialog by remember {
+        mutableStateOf(false)
+    }
+
+    var nik by remember {
+        mutableStateOf("")
+    }
+
+    var namaLengkap by remember {
+        mutableStateOf("")
+    }
+
+    var nomorWhatsapp by remember {
+        mutableStateOf("")
+    }
+
+    var wilayah by remember {
+        mutableStateOf("")
+    }
+
+    var alamat by remember {
+        mutableStateOf("")
+    }
+
+    var password by remember {
+        mutableStateOf("")
+    }
+
+    // =====================================================
+    // AMBIL DATA DUKUH DARI SERVER
+    // =====================================================
+
+    LaunchedEffect(search, refreshKey) {
+        isLoading = true
+        errorMessage = null
+
+        try {
+            val response = ApiService.getDataDukuh(
+                context = context,
+                search = search
+            )
+
+            dukuhList = response.dukuh
+            totalDukuh = response.total
+            jumlahDitemukan = response.jumlahDitemukan
+
+        } catch (e: Exception) {
+            errorMessage = e.message
+                ?: "Gagal mengambil data Dukuh."
+        } finally {
+            isLoading = false
+        }
     }
 
     Scaffold(
@@ -106,7 +151,14 @@ fun DataDukuhScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = {
-                    // TAMBAH DUKUH
+                    nik = ""
+                    namaLengkap = ""
+                    nomorWhatsapp = ""
+                    wilayah = ""
+                    alamat = ""
+                    password = ""
+                    tambahError = null
+                    showTambahDialog = true
                 },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary
@@ -122,9 +174,7 @@ fun DataDukuhScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    MaterialTheme.colorScheme.background
-                )
+                .background(MaterialTheme.colorScheme.background)
                 .padding(paddingValues),
             contentPadding = PaddingValues(
                 start = 16.dp,
@@ -151,13 +201,10 @@ fun DataDukuhScreen(
                             .padding(20.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-
                         Box(
                             modifier = Modifier
                                 .size(52.dp)
-                                .clip(
-                                    RoundedCornerShape(16.dp)
-                                )
+                                .clip(RoundedCornerShape(16.dp))
                                 .background(
                                     MaterialTheme.colorScheme.onPrimary.copy(
                                         alpha = 0.15f
@@ -173,9 +220,7 @@ fun DataDukuhScreen(
                             )
                         }
 
-                        Spacer(
-                            modifier = Modifier.width(16.dp)
-                        )
+                        Spacer(modifier = Modifier.width(16.dp))
 
                         Column {
                             Text(
@@ -186,12 +231,14 @@ fun DataDukuhScreen(
                                 )
                             )
 
-                            Spacer(
-                                modifier = Modifier.height(2.dp)
-                            )
+                            Spacer(modifier = Modifier.height(2.dp))
 
                             Text(
-                                text = dukuhList.size.toString(),
+                                text = if (isLoading && dukuhList.isEmpty()) {
+                                    "..."
+                                } else {
+                                    totalDukuh.toString()
+                                },
                                 style = MaterialTheme.typography.headlineLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimary
@@ -219,9 +266,7 @@ fun DataDukuhScreen(
                         fontWeight = FontWeight.Bold
                     )
 
-                    Spacer(
-                        modifier = Modifier.height(3.dp)
-                    )
+                    Spacer(modifier = Modifier.height(3.dp))
 
                     Text(
                         text = "Cari dan lihat informasi dukuh berdasarkan nama, wilayah, atau nomor HP.",
@@ -241,9 +286,7 @@ fun DataDukuhScreen(
                     },
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = {
-                        Text(
-                            text = "Cari nama, wilayah, atau nomor HP"
-                        )
+                        Text("Cari nama, wilayah, atau nomor HP")
                     },
                     leadingIcon = {
                         Icon(
@@ -290,7 +333,11 @@ fun DataDukuhScreen(
                         color = MaterialTheme.colorScheme.primaryContainer
                     ) {
                         Text(
-                            text = "${filteredList.size} dukuh",
+                            text = if (isLoading) {
+                                "Memuat..."
+                            } else {
+                                "$jumlahDitemukan dukuh"
+                            },
                             modifier = Modifier.padding(
                                 horizontal = 9.dp,
                                 vertical = 5.dp
@@ -303,30 +350,110 @@ fun DataDukuhScreen(
                 }
             }
 
-            // DAFTAR DUKUH
+            // LOADING
 
-            if (filteredList.isEmpty()) {
+            if (isLoading && dukuhList.isEmpty()) {
                 item {
-                    EmptyDukuhCard()
-                }
-            } else {
-                items(
-                    items = filteredList,
-                    key = {
-                        it.id
-                    }
-                ) { dukuh ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(30.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(30.dp),
+                                strokeWidth = 3.dp
+                            )
 
-                    DukuhCard(
-                        dukuh = dukuh,
-                        onClick = {
-                            navController.navigate(
-                                Screen.DetailDukuh.createRoute(
-                                    dukuh.id
-                                )
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Text(
+                                text = "Memuat data Dukuh...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                    )
+                    }
+                }
+            }
+
+            // ERROR
+
+            if (errorMessage != null) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+                            Text(
+                                text = "Gagal memuat data Dukuh",
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+
+                            Spacer(modifier = Modifier.height(5.dp))
+
+                            Text(
+                                text = errorMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            OutlinedButton(
+                                onClick = {
+                                    refreshKey++
+                                }
+                            ) {
+                                Text("Coba Lagi")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // DAFTAR DUKUH
+
+            if (!isLoading && errorMessage == null) {
+                if (dukuhList.isEmpty()) {
+                    item {
+                        EmptyDukuhCard(
+                            search = search
+                        )
+                    }
+                } else {
+                    items(
+                        items = dukuhList,
+                        key = {
+                            it.id
+                        }
+                    ) { dukuh ->
+
+                        DukuhCard(
+                            dukuh = dukuh,
+                            onClick = {
+                                val dukuhId = dukuh.id.toIntOrNull()
+
+                                if (dukuhId != null) {
+                                    navController.navigate(
+                                        Screen.DetailDukuh.createRoute(
+                                            dukuhId
+                                        )
+                                    )
+                                }
+                            }
+                        )
+                    }
                 }
             }
 
@@ -349,9 +476,7 @@ fun DataDukuhScreen(
                             modifier = Modifier.size(21.dp)
                         )
 
-                        Spacer(
-                            modifier = Modifier.width(10.dp)
-                        )
+                        Spacer(modifier = Modifier.width(10.dp))
 
                         Column {
                             Text(
@@ -360,12 +485,10 @@ fun DataDukuhScreen(
                                 fontWeight = FontWeight.Bold
                             )
 
-                            Spacer(
-                                modifier = Modifier.height(4.dp)
-                            )
+                            Spacer(modifier = Modifier.height(4.dp))
 
                             Text(
-                                text = "Data dukuh dapat dikelola oleh administrator dan digunakan untuk mendukung pengelolaan wilayah serta presensi.",
+                                text = "Data dukuh dikelola oleh administrator dan digunakan untuk mendukung pengelolaan wilayah serta presensi.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -375,16 +498,196 @@ fun DataDukuhScreen(
             }
         }
     }
+
+    // =====================================================
+    // DIALOG TAMBAH DUKUH
+    // =====================================================
+
+    if (showTambahDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!isSaving) {
+                    showTambahDialog = false
+                }
+            },
+            title = {
+                Text(
+                    text = "Tambah Dukuh",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 500.dp)
+                        .padding(top = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Masukkan informasi akun Dukuh baru.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    OutlinedTextField(
+                        value = nik,
+                        onValueChange = { nik = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("NIK / Username *") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = namaLengkap,
+                        onValueChange = { namaLengkap = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Nama Lengkap *") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = nomorWhatsapp,
+                        onValueChange = { nomorWhatsapp = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Nomor WhatsApp") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = wilayah,
+                        onValueChange = { wilayah = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Wilayah / Padukuhan *") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = alamat,
+                        onValueChange = { alamat = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Alamat") },
+                        minLines = 2,
+                        maxLines = 3,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Password Akun *") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    if (tambahError != null) {
+                        Text(
+                            text = tambahError.orEmpty(),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isSaving,
+                    onClick = {
+                        when {
+                            nik.isBlank() -> {
+                                tambahError = "NIK / Username wajib diisi."
+                            }
+
+                            namaLengkap.isBlank() -> {
+                                tambahError = "Nama lengkap wajib diisi."
+                            }
+
+                            wilayah.isBlank() -> {
+                                tambahError = "Wilayah wajib diisi."
+                            }
+
+                            password.isBlank() -> {
+                                tambahError = "Password wajib diisi."
+                            }
+
+                            else -> {
+                                scope.launch {
+                                    isSaving = true
+                                    tambahError = null
+
+                                    try {
+                                        ApiService.tambahDukuh(
+                                            context = context,
+                                            nik = nik.trim(),
+                                            namaLengkap = namaLengkap.trim(),
+                                            nomorWhatsapp = nomorWhatsapp.trim(),
+                                            wilayah = wilayah.trim(),
+                                            jabatan = "Dukuh",
+                                            alamat = alamat.trim(),
+                                            password = password
+                                        )
+
+                                        showTambahDialog = false
+                                        refreshKey++
+
+                                    } catch (e: Exception) {
+                                        tambahError = e.message
+                                            ?: "Gagal menambahkan Dukuh."
+                                    } finally {
+                                        isSaving = false
+                                    }
+                                }
+                            }
+                        }
+                    }
+                ) {
+                    if (isSaving) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+
+                    Text(
+                        text = if (isSaving) {
+                            "Menyimpan..."
+                        } else {
+                            "Simpan"
+                        }
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isSaving,
+                    onClick = {
+                        showTambahDialog = false
+                    }
+                ) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
 }
+
 
 @Composable
 private fun DukuhCard(
-    dukuh: DukuhDummy,
+    dukuh: DukuhApi,
     onClick: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
 
-    val initials = dukuh.nama
+    val initials = dukuh.namaLengkap
         .trim()
         .split(" ")
         .take(2)
@@ -413,16 +716,11 @@ private fun DukuhCard(
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-
-            // AVATAR
-
             Box(
                 modifier = Modifier
                     .size(50.dp)
                     .clip(CircleShape)
-                    .background(
-                        colorScheme.primaryContainer
-                    ),
+                    .background(colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -433,25 +731,19 @@ private fun DukuhCard(
                 )
             }
 
-            Spacer(
-                modifier = Modifier.width(12.dp)
-            )
-
-            // INFORMASI
+            Spacer(modifier = Modifier.width(12.dp))
 
             Column(
                 modifier = Modifier.weight(1f)
             ) {
                 Text(
-                    text = dukuh.nama,
+                    text = dukuh.namaLengkap,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = colorScheme.onSurface
                 )
 
-                Spacer(
-                    modifier = Modifier.height(7.dp)
-                )
+                Spacer(modifier = Modifier.height(7.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically
@@ -463,9 +755,7 @@ private fun DukuhCard(
                         modifier = Modifier.size(16.dp)
                     )
 
-                    Spacer(
-                        modifier = Modifier.width(5.dp)
-                    )
+                    Spacer(modifier = Modifier.width(5.dp))
 
                     Text(
                         text = dukuh.wilayah,
@@ -474,9 +764,7 @@ private fun DukuhCard(
                     )
                 }
 
-                Spacer(
-                    modifier = Modifier.height(4.dp)
-                )
+                Spacer(modifier = Modifier.height(4.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically
@@ -488,21 +776,44 @@ private fun DukuhCard(
                         modifier = Modifier.size(14.dp)
                     )
 
-                    Spacer(
-                        modifier = Modifier.width(6.dp)
-                    )
+                    Spacer(modifier = Modifier.width(6.dp))
 
                     Text(
-                        text = dukuh.noHp,
+                        text = dukuh.nomorWhatsapp.ifBlank {
+                            "Nomor HP belum tersedia"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = colorScheme.onSurfaceVariant
                     )
                 }
+
+                Spacer(modifier = Modifier.height(5.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (dukuh.status.equals("aktif", ignoreCase = true)) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.errorContainer
+                    }
+                ) {
+                    Text(
+                        text = dukuh.status,
+                        modifier = Modifier.padding(
+                            horizontal = 8.dp,
+                            vertical = 3.dp
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (dukuh.status.equals("aktif", ignoreCase = true)) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        }
+                    )
+                }
             }
 
-            Spacer(
-                modifier = Modifier.width(8.dp)
-            )
+            Spacer(modifier = Modifier.width(8.dp))
 
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
@@ -514,8 +825,11 @@ private fun DukuhCard(
     }
 }
 
+
 @Composable
-private fun EmptyDukuhCard() {
+private fun EmptyDukuhCard(
+    search: String
+) {
     val colorScheme = MaterialTheme.colorScheme
 
     Card(
@@ -538,9 +852,7 @@ private fun EmptyDukuhCard() {
                 modifier = Modifier
                     .size(54.dp)
                     .clip(CircleShape)
-                    .background(
-                        colorScheme.surfaceVariant
-                    ),
+                    .background(colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -551,22 +863,26 @@ private fun EmptyDukuhCard() {
                 )
             }
 
-            Spacer(
-                modifier = Modifier.height(12.dp)
-            )
+            Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "Data tidak ditemukan",
+                text = if (search.isBlank()) {
+                    "Belum ada data Dukuh"
+                } else {
+                    "Data tidak ditemukan"
+                },
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
             )
 
-            Spacer(
-                modifier = Modifier.height(4.dp)
-            )
+            Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = "Coba gunakan kata kunci yang berbeda.",
+                text = if (search.isBlank()) {
+                    "Tambahkan data Dukuh melalui tombol +."
+                } else {
+                    "Coba gunakan kata kunci yang berbeda."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = colorScheme.onSurfaceVariant
             )

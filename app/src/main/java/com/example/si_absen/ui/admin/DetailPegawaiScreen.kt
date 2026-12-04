@@ -1,23 +1,20 @@
+
 package com.example.si_absen.ui.admin
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,34 +23,58 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavController
-import com.example.si_absen.ui.theme.PrimaryBlue
-import com.example.si_absen.ui.theme.SuccessGreen
-import com.example.si_absen.ui.theme.TextPrimary
-import com.example.si_absen.ui.theme.TextSecondary
+import com.example.si_absen.ui.data.ApiService
+import com.example.si_absen.ui.data.DetailPegawaiResponse
+import com.example.si_absen.ui.data.RiwayatAbsensiPegawaiApi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DetailPegawaiScreen(
-    navController: NavController
+    navController: NavController,
+    id: Int
 ) {
-    var showEditDialog by remember { mutableStateOf(false) }
-    var showDeleteDialog by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
-    var nama by remember { mutableStateOf("Nadia Nuraini") }
-    var nik by remember { mutableStateOf("340101") }
-    var jabatan by remember { mutableStateOf("Sekretaris") }
-    var noHp by remember { mutableStateOf("08123456789") }
-    var alamat by remember { mutableStateOf("Purwobinangun") }
+    var detailPegawai by remember {
+        mutableStateOf<DetailPegawaiResponse?>(null)
+    }
 
-    val riwayatAbsensi = listOf(
-        AbsensiPegawai("04 Sep 2026", "07.45", "15.30", "Hadir"),
-        AbsensiPegawai("03 Sep 2026", "08.15", "15.30", "Terlambat"),
-        AbsensiPegawai("02 Sep 2026", "07.40", "15.35", "Hadir"),
-        AbsensiPegawai("01 Sep 2026", "07.50", "15.30", "Hadir")
-    )
+    var isLoading by remember {
+        mutableStateOf(true)
+    }
+
+    var errorMessage by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    var refreshKey by remember {
+        mutableIntStateOf(0)
+    }
+
+    LaunchedEffect(id, refreshKey) {
+        isLoading = true
+        errorMessage = null
+
+        try {
+            detailPegawai = ApiService.getDetailPegawai(
+                context = context,
+                id = id
+            )
+        } catch (e: Exception) {
+            errorMessage = e.message
+                ?: "Gagal mengambil detail pegawai."
+
+            detailPegawai = null
+        } finally {
+            isLoading = false
+        }
+    }
+
+    val detail = detailPegawai
+    val pegawai = detail?.pegawai
 
     Scaffold(
         topBar = {
@@ -64,20 +85,35 @@ fun DetailPegawaiScreen(
                             text = "Detail Pegawai",
                             fontWeight = FontWeight.Bold
                         )
+
                         Text(
-                            text = "Informasi pegawai",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            text = "Informasi dan riwayat kehadiran",
+                            style = MaterialTheme.typography.bodySmall
                         )
                     }
                 },
                 navigationIcon = {
                     IconButton(
-                        onClick = { navController.popBackStack() }
+                        onClick = {
+                            navController.popBackStack()
+                        }
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Kembali"
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            refreshKey++
+                        },
+                        enabled = !isLoading
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Muat ulang"
                         )
                     }
                 }
@@ -85,420 +121,383 @@ fun DetailPegawaiScreen(
         }
     ) { paddingValues ->
 
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .background(MaterialTheme.colorScheme.background),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 16.dp,
-                bottom = 28.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-
-            // PROFIL
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = PrimaryBlue
-                    )
+        when {
+            isLoading -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues),
+                    contentAlignment = Alignment.Center
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp)
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
+                        CircularProgressIndicator()
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Text("Memuat detail pegawai...")
+                    }
+                }
+            }
+
+            errorMessage != null -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues)
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "Gagal Memuat Data",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            text = errorMessage.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+
+                        Spacer(modifier = Modifier.height(18.dp))
+
+                        Button(
+                            onClick = {
+                                refreshKey++
+                            }
                         ) {
-                            Box(
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null
+                            )
+
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            Text("Coba Lagi")
+                        }
+                    }
+                }
+            }
+
+            detail != null && pegawai != null -> {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues),
+                    contentPadding = PaddingValues(
+                        horizontal = 16.dp,
+                        vertical = 16.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+
+                    // KARTU PROFIL
+
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surface
+                            ),
+                            elevation = CardDefaults.cardElevation(
+                                defaultElevation = 2.dp
+                            )
+                        ) {
+                            Column(
                                 modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.18f)),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .padding(20.dp)
                             ) {
-                                Text(
-                                    text = nama
-                                        .split(" ")
-                                        .take(2)
-                                        .mapNotNull { it.firstOrNull()?.uppercase() }
-                                        .joinToString(""),
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.titleLarge
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(64.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                MaterialTheme.colorScheme.surfaceVariant
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = pegawai.namaLengkap
+                                                .split(" ")
+                                                .take(2)
+                                                .mapNotNull {
+                                                    it.firstOrNull()?.uppercase()
+                                                }
+                                                .joinToString(""),
+                                            fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme.typography.titleLarge
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.width(16.dp))
+
+                                    Column(
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(
+                                            text = pegawai.namaLengkap,
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold
+                                        )
+
+                                        Spacer(modifier = Modifier.height(4.dp))
+
+                                        Text(
+                                            text = pegawai.jabatan.ifBlank {
+                                                "Jabatan belum diisi"
+                                            },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+
+                                        Spacer(modifier = Modifier.height(8.dp))
+
+                                        Surface(
+                                            shape = RoundedCornerShape(50.dp),
+                                            color = MaterialTheme.colorScheme.surfaceVariant
+                                        ) {
+                                            Text(
+                                                text = pegawai.status
+                                                    .uppercase()
+                                                    .ifBlank {
+                                                        "TIDAK DIKETAHUI"
+                                                    },
+                                                modifier = Modifier.padding(
+                                                    horizontal = 10.dp,
+                                                    vertical = 5.dp
+                                                ),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(18.dp))
+
+                                HorizontalDivider()
+
+                                Spacer(modifier = Modifier.height(14.dp))
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Badge,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+
+                                    Spacer(modifier = Modifier.width(10.dp))
+
+                                    Column {
+                                        Text(
+                                            text = "NIK",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+
+                                        Text(
+                                            text = pegawai.nik,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // JUDUL INFORMASI
+
+                    item {
+                        Text(
+                            text = "Informasi Pegawai",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    // INFORMASI PEGAWAI
+
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surface
+                            ),
+                            elevation = CardDefaults.cardElevation(
+                                defaultElevation = 1.dp
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                InformasiPegawaiRow(
+                                    icon = Icons.Default.Badge,
+                                    label = "NIK",
+                                    value = pegawai.nik
+                                )
+
+                                InformasiPegawaiRow(
+                                    icon = Icons.Default.Work,
+                                    label = "Jabatan",
+                                    value = pegawai.jabatan
+                                )
+
+                                InformasiPegawaiRow(
+                                    icon = Icons.Default.Phone,
+                                    label = "Nomor WhatsApp",
+                                    value = pegawai.nomorWhatsapp
+                                )
+
+                                InformasiPegawaiRow(
+                                    icon = Icons.Default.Email,
+                                    label = "Email",
+                                    value = pegawai.email
+                                )
+
+                                InformasiPegawaiRow(
+                                    icon = Icons.Default.LocationOn,
+                                    label = "Wilayah",
+                                    value = pegawai.wilayah
+                                )
+
+                                InformasiPegawaiRow(
+                                    icon = Icons.Default.LocationOn,
+                                    label = "Alamat",
+                                    value = pegawai.alamat
+                                )
+
+                                InformasiPegawaiRow(
+                                    icon = Icons.Default.CalendarMonth,
+                                    label = "Tanggal Terdaftar",
+                                    value = pegawai.createdAt
                                 )
                             }
+                        }
+                    }
 
-                            Spacer(modifier = Modifier.width(16.dp))
+                    // JUDUL RIWAYAT ABSENSI
 
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Column(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(
-                                    text = nama,
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.titleLarge,
+                                    text = "Riwayat Absensi",
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
 
-                                Spacer(modifier = Modifier.height(4.dp))
-
                                 Text(
-                                    text = jabatan,
-                                    color = Color.White.copy(alpha = 0.85f),
-                                    style = MaterialTheme.typography.bodyMedium
+                                    text = "Catatan kehadiran pegawai",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-
-                                Spacer(modifier = Modifier.height(8.dp))
-
-                                Surface(
-                                    shape = RoundedCornerShape(50.dp),
-                                    color = Color.White.copy(alpha = 0.16f)
-                                ) {
-                                    Text(
-                                        text = "AKTIF",
-                                        modifier = Modifier.padding(
-                                            horizontal = 10.dp,
-                                            vertical = 5.dp
-                                        ),
-                                        color = Color.White,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
                             }
-                        }
 
-                        Spacer(modifier = Modifier.height(18.dp))
-
-                        HorizontalDivider(
-                            color = Color.White.copy(alpha = 0.18f)
-                        )
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Badge,
-                                contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.8f),
-                                modifier = Modifier.size(20.dp)
-                            )
-
-                            Spacer(modifier = Modifier.width(10.dp))
-
-                            Column {
+                            Surface(
+                                shape = RoundedCornerShape(50.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant
+                            ) {
                                 Text(
-                                    text = "NIK",
-                                    color = Color.White.copy(alpha = 0.7f),
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-
-                                Text(
-                                    text = nik,
-                                    color = Color.White,
+                                    text = "${detail.totalRiwayat} Data",
+                                    modifier = Modifier.padding(
+                                        horizontal = 10.dp,
+                                        vertical = 6.dp
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
                     }
-                }
-            }
 
-            // INFORMASI
-            item {
-                Text(
-                    text = "Informasi Pegawai",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-            }
+                    // DAFTAR RIWAYAT
 
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        InformasiPegawaiRow(
-                            icon = Icons.Default.Badge,
-                            label = "NIK",
-                            value = nik
-                        )
+                    if (detail.riwayat.isEmpty()) {
+                        item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surface
+                                )
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CalendarMonth,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(36.dp)
+                                    )
 
-                        InformasiPegawaiRow(
-                            icon = Icons.Default.Work,
-                            label = "Jabatan",
-                            value = jabatan
-                        )
+                                    Spacer(modifier = Modifier.height(10.dp))
 
-                        InformasiPegawaiRow(
-                            icon = Icons.Default.Phone,
-                            label = "Nomor HP",
-                            value = noHp
-                        )
+                                    Text(
+                                        text = "Belum Ada Riwayat Absensi",
+                                        fontWeight = FontWeight.SemiBold
+                                    )
 
-                        InformasiPegawaiRow(
-                            icon = Icons.Default.LocationOn,
-                            label = "Alamat",
-                            value = alamat
-                        )
+                                    Spacer(modifier = Modifier.height(4.dp))
+
+                                    Text(
+                                        text = "Catatan absensi pegawai akan muncul di sini.",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        items(
+                            items = detail.riwayat,
+                            key = { it.id }
+                        ) { data ->
+                            AbsensiPegawaiCard(data = data)
+                        }
                     }
                 }
             }
 
-            // RIWAYAT ABSENSI
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            text = "Riwayat Absensi",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary
-                        )
-
-                        Text(
-                            text = "Data kehadiran terbaru",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(50.dp),
-                        color = PrimaryBlue.copy(alpha = 0.1f)
-                    ) {
-                        Text(
-                            text = "${riwayatAbsensi.size} Data",
-                            modifier = Modifier.padding(
-                                horizontal = 10.dp,
-                                vertical = 6.dp
-                            ),
-                            color = PrimaryBlue,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-
-            items(riwayatAbsensi) { data ->
-                AbsensiPegawaiCard(data)
-            }
-
-            // AKSI
-            item {
-                Spacer(modifier = Modifier.height(4.dp))
-
-                OutlinedButton(
-                    onClick = { showEditDialog = true },
+            else -> {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(14.dp)
+                        .fillMaxSize()
+                        .padding(paddingValues),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = null
-                    )
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Text(
-                        text = "Edit Data Pegawai",
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Button(
-                    onClick = { showDeleteDialog = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error
-                    )
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = null
-                    )
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Text(
-                        text = "Hapus Data Pegawai",
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Text("Data pegawai tidak ditemukan.")
                 }
             }
         }
     }
-
-    // DIALOG EDIT
-    if (showEditDialog) {
-        AlertDialog(
-            onDismissRequest = {
-                showEditDialog = false
-            },
-            title = {
-                Text(
-                    text = "Edit Data Pegawai",
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    OutlinedTextField(
-                        value = nama,
-                        onValueChange = { nama = it },
-                        label = { Text("Nama Lengkap") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    OutlinedTextField(
-                        value = nik,
-                        onValueChange = {
-                            if (it.all(Char::isDigit)) nik = it
-                        },
-                        label = { Text("NIK") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    OutlinedTextField(
-                        value = jabatan,
-                        onValueChange = { jabatan = it },
-                        label = { Text("Jabatan") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    OutlinedTextField(
-                        value = noHp,
-                        onValueChange = {
-                            if (it.all(Char::isDigit)) noHp = it
-                        },
-                        label = { Text("Nomor HP") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Phone
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    OutlinedTextField(
-                        value = alamat,
-                        onValueChange = { alamat = it },
-                        label = { Text("Alamat") },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 2
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showEditDialog = false
-                    }
-                ) {
-                    Text("Simpan")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showEditDialog = false
-                    }
-                ) {
-                    Text("Batal")
-                }
-            }
-        )
-    }
-
-    // DIALOG HAPUS
-    if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = {
-                showDeleteDialog = false
-            },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error
-                )
-            },
-            title = {
-                Text(
-                    text = "Hapus Data Pegawai?",
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text(
-                    text = "Data pegawai $nama akan dihapus dari daftar pegawai. Pastikan data yang dipilih sudah benar."
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error
-                    )
-                ) {
-                    Text("Hapus")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteDialog = false
-                    }
-                ) {
-                    Text("Batal")
-                }
-            }
-        )
-    }
 }
+
+// =====================================================
+// KOMPONEN INFORMASI PEGAWAI
+// =====================================================
 
 @Composable
 private fun InformasiPegawaiRow(
@@ -514,13 +513,12 @@ private fun InformasiPegawaiRow(
             modifier = Modifier
                 .size(42.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(PrimaryBlue.copy(alpha = 0.1f)),
+                .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = PrimaryBlue,
                 modifier = Modifier.size(21.dp)
             )
         }
@@ -533,114 +531,203 @@ private fun InformasiPegawaiRow(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = TextSecondary
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(modifier = Modifier.height(2.dp))
 
             Text(
-                text = value,
+                text = value.ifBlank { "-" },
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = TextPrimary
+                fontWeight = FontWeight.SemiBold
             )
         }
     }
 }
 
+// =====================================================
+// KOMPONEN KARTU RIWAYAT ABSENSI
+// =====================================================
+
 @Composable
 private fun AbsensiPegawaiCard(
-    data: AbsensiPegawai
+    data: RiwayatAbsensiPegawaiApi
 ) {
-    val isLate = data.status == "Terlambat"
+    val jenis = when (data.jenisAbsensi.lowercase()) {
+        "masuk" -> "Absen Masuk"
+        "pulang" -> "Absen Pulang"
+        "kegiatan" -> "Absensi Kegiatan"
+        else -> data.jenisAbsensi.replaceFirstChar {
+            it.uppercase()
+        }
+    }
+
+    val status = data.statusVerifikasi
+        .ifBlank { "Belum diverifikasi" }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 1.dp
         )
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(16.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        if (isLate) {
-                            MaterialTheme.colorScheme.error.copy(alpha = 0.1f)
-                        } else {
-                            SuccessGreen.copy(alpha = 0.1f)
-                        }
-                    ),
-                contentAlignment = Alignment.Center
+            Row(
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Default.CalendarMonth,
-                    contentDescription = null,
-                    tint = if (isLate) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        SuccessGreen
-                    }
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = data.tanggal,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                    text = "Masuk ${data.masuk}  •  Pulang ${data.pulang}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
-                )
-            }
-
-            Surface(
-                shape = RoundedCornerShape(50.dp),
-                color = if (isLate) {
-                    MaterialTheme.colorScheme.error.copy(alpha = 0.1f)
-                } else {
-                    SuccessGreen.copy(alpha = 0.1f)
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CalendarMonth,
+                        contentDescription = null
+                    )
                 }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = jenis,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Spacer(modifier = Modifier.height(3.dp))
+
+                    Text(
+                        text = data.tanggal,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(50.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Text(
+                        text = status,
+                        modifier = Modifier.padding(
+                            horizontal = 9.dp,
+                            vertical = 5.dp
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            HorizontalDivider()
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = data.status,
-                    modifier = Modifier.padding(
-                        horizontal = 9.dp,
-                        vertical = 5.dp
-                    ),
-                    color = if (isLate) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        SuccessGreen
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold
+                    text = "Waktu Absensi",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
                 )
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                Text(
+                    text = data.waktuAbsensi.ifBlank { "-" },
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            if (data.kategoriKegiatan.isNotBlank() &&
+                data.kategoriKegiatan != "null"
+            ) {
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Kategori Kegiatan",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    Text(
+                        text = data.kategoriKegiatan.replaceFirstChar {
+                            it.uppercase()
+                        },
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            if (data.keterangan.isNotBlank() &&
+                data.keterangan != "null"
+            ) {
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = "Keterangan",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium
+                )
+
+                Spacer(modifier = Modifier.height(3.dp))
+
+                Text(
+                    text = data.keterangan,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+
+            if (data.catatanAdmin.isNotBlank() &&
+                data.catatanAdmin != "null"
+            ) {
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp)
+                    ) {
+                        Text(
+                            text = "Catatan Admin",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        Text(
+                            text = data.catatanAdmin,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
             }
         }
     }
 }
-
-private data class AbsensiPegawai(
-    val tanggal: String,
-    val masuk: String,
-    val pulang: String,
-    val status: String
-)

@@ -1,0 +1,10 @@
+/config/database.php
+/uploads/
+/reset_password.php
+/reset_password_admin.php
+/reset_dukuh_sementara.php
+/test_koneksi.php
+/test_password.php
+/buat_hash.php
+/cek_form.php
+/cek_sesi.php

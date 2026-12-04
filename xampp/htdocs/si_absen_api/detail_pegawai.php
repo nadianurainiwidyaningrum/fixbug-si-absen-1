@@ -1,33 +1,61 @@
-```php
+
 <?php
 
-header("Content-Type: application/json; charset=UTF-8");
+// =====================================================
+// SI ABSEN - DETAIL PEGAWAI ADMIN
+// =====================================================
+
+ob_start();
+
 date_default_timezone_set("Asia/Jakarta");
 
-require_once __DIR__ . "/config/database.php";
+ini_set("display_errors", "0");
+ini_set("log_errors", "1");
+error_reporting(E_ALL);
+
+header("Content-Type: application/json; charset=UTF-8");
 
 function response($success, $message, $data = null, $code = 200)
 {
+    // Bersihkan output yang mungkin berasal dari file lain
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+
     http_response_code($code);
 
     echo json_encode([
         "success" => $success,
         "message" => $message,
         "data" => $data
-    ], JSON_UNESCAPED_UNICODE);
+    ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 
     exit;
 }
 
 try {
+
+    require_once __DIR__ . "/config/database.php";
+
+    // =================================================
+    // KONEKSI DATABASE
+    // =================================================
+
     $database = new Database();
     $pdo = $database->getConnection();
 
-    // ==============================
-    // VALIDASI TOKEN
-    // ==============================
+    if (!$pdo) {
+        response(false, "Koneksi database gagal.", null, 500);
+    }
 
-    $headers = function_exists("getallheaders") ? getallheaders() : [];
+    // =================================================
+    // VALIDASI TOKEN
+    // =================================================
+
+    $headers = function_exists("getallheaders")
+        ? getallheaders()
+        : [];
+
     $authorization = "";
 
     foreach ($headers as $key => $value) {
@@ -45,15 +73,20 @@ try {
     }
 
     if (!preg_match('/Bearer\s+(.+)/i', $authorization, $matches)) {
-        response(false, "Token tidak ditemukan. Silakan login kembali.", null, 401);
+        response(
+            false,
+            "Token tidak ditemukan. Silakan login kembali.",
+            null,
+            401
+        );
     }
 
     $token = trim($matches[1]);
     $tokenHash = hash("sha256", $token);
 
-    // ==============================
+    // =================================================
     // CEK SESI ADMIN
-    // ==============================
+    // =================================================
 
     $stmt = $pdo->prepare("
         SELECT
@@ -96,9 +129,9 @@ try {
         );
     }
 
-    // ==============================
+    // =================================================
     // PERBARUI AKTIVITAS SESI
-    // ==============================
+    // =================================================
 
     $updateSession = $pdo->prepare("
         UPDATE user_sessions
@@ -110,19 +143,30 @@ try {
         ":session_id" => $session["session_id"]
     ]);
 
-    // ==============================
+    // =================================================
     // VALIDASI ID PEGAWAI
-    // ==============================
+    // =================================================
 
-    $pegawaiId = filter_input(INPUT_GET, "id", FILTER_VALIDATE_INT);
+    $pegawaiId = filter_input(
+        INPUT_GET,
+        "id",
+        FILTER_VALIDATE_INT
+    );
 
     if (!$pegawaiId || $pegawaiId <= 0) {
-        response(false, "ID Pegawai tidak valid.", null, 400);
+        response(
+            false,
+            "ID Pegawai tidak valid.",
+            null,
+            400
+        );
     }
 
-    // ==============================
+    // =================================================
     // AMBIL DETAIL PEGAWAI
-    // ==============================
+    // Kolom wilayah dihilangkan karena tidak ada
+    // dalam struktur tabel users yang digunakan.
+    // =================================================
 
     $stmt = $pdo->prepare("
         SELECT
@@ -132,8 +176,8 @@ try {
             nomor_whatsapp,
             email,
             jabatan,
-            wilayah,
             alamat,
+            foto_profil,
             status,
             created_at
         FROM users
@@ -149,14 +193,17 @@ try {
     $pegawai = $stmt->fetch(PDO::FETCH_ASSOC);
 
     if (!$pegawai) {
-        response(false, "Data Pegawai tidak ditemukan.", null, 404);
+        response(
+            false,
+            "Data Pegawai tidak ditemukan.",
+            null,
+            404
+        );
     }
 
-    // ==============================
-    // AMBIL RIWAYAT ABSENSI PEGAWAI
-    // kategori_kegiatan sudah dihapus
-    // dari tabel absensi
-    // ==============================
+    // =================================================
+    // AMBIL RIWAYAT ABSENSI
+    // =================================================
 
     $riwayatStmt = $pdo->prepare("
         SELECT
@@ -185,9 +232,9 @@ try {
 
     $riwayat = $riwayatStmt->fetchAll(PDO::FETCH_ASSOC);
 
-    // ==============================
+    // =================================================
     // TOTAL RIWAYAT ABSENSI
-    // ==============================
+    // =================================================
 
     $totalStmt = $pdo->prepare("
         SELECT COUNT(*)
@@ -201,30 +248,38 @@ try {
 
     $totalRiwayat = (int)$totalStmt->fetchColumn();
 
-    // ==============================
-    // RESPONSE
-    // ==============================
+    // =================================================
+    // RESPONSE BERHASIL
+    // =================================================
 
-    response(true, "Detail Pegawai berhasil diambil.", [
-        "pegawai" => $pegawai,
-        "total_riwayat" => $totalRiwayat,
-        "riwayat" => $riwayat
-    ]);
+    response(
+        true,
+        "Detail Pegawai berhasil diambil.",
+        [
+            "pegawai" => $pegawai,
+            "total_riwayat" => $totalRiwayat,
+            "riwayat" => $riwayat
+        ]
+    );
 
 } catch (PDOException $e) {
 
-    error_log("Detail Pegawai Database Error: " . $e->getMessage());
+    error_log(
+        "Detail Pegawai Database Error: " . $e->getMessage()
+    );
 
     response(
         false,
-        "Terjadi kesalahan database.",
+        "Terjadi kesalahan database. Periksa konfigurasi dan struktur tabel.",
         null,
         500
     );
 
 } catch (Throwable $e) {
 
-    error_log("Detail Pegawai Server Error: " . $e->getMessage());
+    error_log(
+        "Detail Pegawai Server Error: " . $e->getMessage()
+    );
 
     response(
         false,
@@ -233,4 +288,3 @@ try {
         500
     );
 }
-```

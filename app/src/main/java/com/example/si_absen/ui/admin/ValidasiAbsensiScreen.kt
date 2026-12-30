@@ -39,7 +39,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 private const val VERIFIKASI_BASE_URL =
-    "http://192.168.1.6/si_absen_api/"
+    "http://192.168.1.4/si_absen_api/"
 
 data class ValidasiKegiatan(
     val id: Int,
@@ -112,7 +112,10 @@ private object VerifikasiKegiatanApi {
             if (responseText.isBlank()) {
                 throw Exception("Server tidak memberikan respons.")
             }
-
+            android.util.Log.e(
+                "VALIDASI_ABSENSI",
+                "HTTP: $responseCode | RESPONSE: $responseText"
+            )
             val json = JSONObject(responseText)
 
             if (responseCode !in 200..299) {

@@ -13,3 +13,14 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Dokumen pribadi di folder utama
+/*.docx
+/*.pdf
+/*.xlsx
+/~$*
+/git status
+/h origin master
+
+# File sensitif instalasi XAMPP
+/xampp/passwords.txt

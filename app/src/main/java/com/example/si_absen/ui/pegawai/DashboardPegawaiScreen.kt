@@ -16,7 +16,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -26,6 +25,9 @@ import com.example.si_absen.data.SessionManager
 import com.example.si_absen.ui.data.AttendanceQueueDbHelper
 import com.example.si_absen.ui.data.AttendanceSyncWorker
 import com.example.si_absen.ui.navigation.Screen
+import com.example.si_absen.ui.theme.BluePrimary
+import com.example.si_absen.ui.theme.SuccessColor
+import com.example.si_absen.ui.theme.WarningColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -36,11 +38,9 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 
 private const val DASHBOARD_URL =
-    "http://192.168.1.6/si_absen_api/dashboard_pegawai.php"
+    "http://192.168.1.4/si_absen_api/dashboard_pegawai.php"
 
-private val Blue = Color(0xFF1565C0)
-private val Green = Color(0xFF2E7D32)
-private val Orange = Color(0xFFF57C00)
+
 
 private data class DashboardData(
     val nama: String = "",
@@ -155,7 +155,7 @@ fun DashboardPegawaiScreen(navController: NavController) {
                             .padding(horizontal = 16.dp),
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = Color(0xFFFFF3E0)
+                            containerColor = WarningColor.copy(alpha = 0.12f)
                         )
                     ) {
                         Row(
@@ -167,7 +167,7 @@ fun DashboardPegawaiScreen(navController: NavController) {
                             Icon(
                                 Icons.Default.CloudUpload,
                                 contentDescription = null,
-                                tint = Orange,
+                                tint = WarningColor,
                                 modifier = Modifier.size(30.dp)
                             )
 
@@ -179,13 +179,13 @@ fun DashboardPegawaiScreen(navController: NavController) {
                                 Text(
                                     "$jumlahPending presensi menunggu sinkronisasi",
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFE65100)
+                                    color = WarningColor
                                 )
 
                                 Text(
                                     "Data tersimpan di perangkat dan akan dikirim saat internet tersedia.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF795548)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
 
@@ -200,7 +200,7 @@ fun DashboardPegawaiScreen(navController: NavController) {
                                 Icon(
                                     Icons.Default.Sync,
                                     contentDescription = "Sinkronkan",
-                                    tint = Orange
+                                    tint = WarningColor
                                 )
                             }
                         }
@@ -216,7 +216,7 @@ fun DashboardPegawaiScreen(navController: NavController) {
                             .padding(40.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(color = Blue)
+                        CircularProgressIndicator(color = BluePrimary)
                     }
                 }
             }
@@ -374,7 +374,7 @@ fun DashboardPegawaiScreen(navController: NavController) {
                 ) {
                     Text(
                         "SI ABSEN",
-                        color = Blue,
+                        color = BluePrimary,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.labelLarge
                     )
@@ -493,7 +493,7 @@ private fun PegawaiHeader(
                     bottomEnd = 24.dp
                 )
             )
-            .background(Blue)
+            .background(MaterialTheme.colorScheme.primary)
             .padding(horizontal = 20.dp, vertical = 20.dp)
     ) {
         Row(
@@ -503,14 +503,14 @@ private fun PegawaiHeader(
             Column(Modifier.weight(1f)) {
                 Text(
                     "SI ABSEN",
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onPrimary,
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleLarge
                 )
 
                 Text(
                     "Kalurahan Purwobinangun",
-                    color = Color.White.copy(alpha = 0.8f),
+                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
                     style = MaterialTheme.typography.labelSmall
                 )
             }
@@ -524,13 +524,13 @@ private fun PegawaiHeader(
 
         Text(
             "Selamat datang,",
-            color = Color.White.copy(alpha = 0.8f),
+            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
             style = MaterialTheme.typography.bodyMedium
         )
 
         Text(
             nama.ifBlank { "Pengguna" },
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onPrimary,
             fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.headlineSmall
         )
@@ -540,7 +540,7 @@ private fun PegawaiHeader(
 
             Text(
                 formatTanggal(tanggal),
-                color = Color.White.copy(alpha = 0.8f),
+                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
                 style = MaterialTheme.typography.labelSmall
             )
         }
@@ -556,11 +556,11 @@ private fun HeaderButton(
         modifier = Modifier
             .size(40.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.16f))
+            .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, null, tint = Color.White)
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimary)
     }
 }
 
@@ -581,7 +581,7 @@ private fun AttendanceCard(
         else -> "Belum melakukan absen masuk"
     }
 
-    val statusColor = if (data.sudahMasuk) Green else Orange
+    val statusColor = if (data.sudahMasuk) SuccessColor else WarningColor
 
     Card(
         modifier = Modifier
@@ -674,7 +674,7 @@ private fun AttendanceCard(
                 Icon(
                     Icons.Default.LocationOn,
                     null,
-                    tint = Blue
+                    tint = BluePrimary
                 )
 
                 Spacer(Modifier.width(8.dp))
@@ -707,7 +707,7 @@ private fun AttendanceAction(
     onClick: () -> Unit
 ) {
     val background = if (completed) {
-        Color(0xFFE8F5E9)
+        SuccessColor.copy(alpha = 0.10f)
     } else {
         MaterialTheme.colorScheme.surfaceVariant
     }
@@ -723,7 +723,7 @@ private fun AttendanceAction(
         Icon(
             icon,
             null,
-            tint = if (completed) Green else Blue,
+            tint = if (completed) SuccessColor else BluePrimary,
             modifier = Modifier.size(21.dp)
         )
 
@@ -737,7 +737,7 @@ private fun AttendanceAction(
 
         Text(
             value,
-            color = if (completed) Green else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (completed) SuccessColor else MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelSmall,
             maxLines = 1
         )
@@ -795,7 +795,7 @@ private fun SummaryCard(
 
                 Text(
                     "Lihat rekap",
-                    color = Blue,
+                    color = BluePrimary,
                     fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.labelSmall
                 )
@@ -803,7 +803,7 @@ private fun SummaryCard(
                 Icon(
                     Icons.Default.ChevronRight,
                     null,
-                    tint = Blue
+                    tint = BluePrimary
                 )
             }
 
@@ -859,7 +859,7 @@ private fun SummaryValue(
         Icon(
             icon,
             null,
-            tint = Blue,
+            tint = BluePrimary,
             modifier = Modifier.size(19.dp)
         )
 
@@ -908,7 +908,7 @@ private fun MenuCard(
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, null, tint = Blue)
+                Icon(icon, null, tint = BluePrimary)
             }
 
             Spacer(Modifier.width(12.dp))
@@ -1019,3 +1019,4 @@ private fun formatPeriode(periode: String): String {
         periode
     }
 }
+

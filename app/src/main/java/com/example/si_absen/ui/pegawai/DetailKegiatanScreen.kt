@@ -52,7 +52,7 @@ import java.util.Locale
  * Sesuaikan IP dengan IP komputer server yang sedang digunakan.
  */
 private const val BASE_API_URL =
-    "http://192.168.1.24/si_absen_api/"
+    "http://192.168.1.4/si_absen_api/"
 
 private data class DetailKegiatanData(
     val id: String,

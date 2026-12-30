@@ -29,6 +29,11 @@ sealed class Screen(val route: String) {
     // =====================================================
 
     object DashboardAdmin : Screen("dashboard_admin")
+
+    // Halaman gabungan Data Pegawai dan Data Dukuh
+    object KelolaPengguna : Screen("kelola_pengguna")
+
+    // Route lama tetap dipertahankan
     object DataPegawai : Screen("data_pegawai")
 
     object DetailPegawai : Screen("detail_pegawai/{id}") {
@@ -72,7 +77,7 @@ sealed class Screen(val route: String) {
     object DetailKegiatanDusun : Screen("detail_kegiatan_dusun")
     object RiwayatKegiatanDusun : Screen("riwayat_kegiatan_dusun")
 
-    // Absen Kegiatan Dukuh (fitur terpisah)
+    // Absen Kegiatan Dukuh
     object AbsenKegiatanDukuh : Screen("absen_kegiatan_dukuh")
 
     object MonitoringWilayah : Screen("monitoring_wilayah")

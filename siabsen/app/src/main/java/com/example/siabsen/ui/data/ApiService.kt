@@ -430,7 +430,7 @@ data class DashboardDukuhProfilApi(
 
 object ApiService {
 
-    private const val BASE_URL = "http://192.168.1.6/si_absen_api/"
+    private const val BASE_URL = "http://192.168.1.4/si_absen_api/"
 
     private const val PENGUMUMAN_URL =
         BASE_URL + "pengumuman.php"

@@ -1,46 +1,110 @@
 
 <?php
 
-header("Content-Type: application/json; charset=UTF-8");
+// =====================================================
+// SI ABSEN - LOGIN
+// =====================================================
+
+ob_start();
+
 date_default_timezone_set("Asia/Jakarta");
 
-require_once __DIR__ . "/config/database.php";
+ini_set("display_errors", "0");
+ini_set("log_errors", "1");
+error_reporting(E_ALL);
 
-function response($success, $message, $data = null, $code = 200)
-{
+header("Content-Type: application/json; charset=UTF-8");
+
+// =====================================================
+// RESPONSE JSON
+// =====================================================
+
+function response(
+    bool $success,
+    string $message,
+    $data = null,
+    int $code = 200
+): void {
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+
     http_response_code($code);
 
     echo json_encode([
         "success" => $success,
         "message" => $message,
         "data" => $data
-    ], JSON_UNESCAPED_UNICODE);
+    ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 
     exit;
 }
 
+// =====================================================
+// VALIDASI METHOD
+// =====================================================
+
 if ($_SERVER["REQUEST_METHOD"] !== "POST") {
-    response(false, "Metode request tidak diizinkan.", null, 405);
+    header("Allow: POST");
+
+    response(
+        false,
+        "Metode request tidak diizinkan.",
+        null,
+        405
+    );
 }
+
+// =====================================================
+// KONEKSI DATABASE TERPUSAT
+// =====================================================
+
+require_once __DIR__ . "/config/database.php";
+
+$connection = null;
 
 try {
 
     $database = new Database();
     $connection = $database->getConnection();
 
+    $connection->setAttribute(
+        PDO::ATTR_EMULATE_PREPARES,
+        false
+    );
+
     $connection->exec("SET time_zone = '+07:00'");
 
-    $input = json_decode(file_get_contents("php://input"), true);
+    // =================================================
+    // 1. AMBIL INPUT JSON
+    // =================================================
 
-    if (!is_array($input)) {
-        response(false, "Format JSON tidak valid.", null, 400);
+    $rawInput = file_get_contents("php://input");
+
+    $input = json_decode($rawInput, true);
+
+    if (
+        !is_array($input) ||
+        json_last_error() !== JSON_ERROR_NONE
+    ) {
+        response(
+            false,
+            "Format JSON tidak valid.",
+            null,
+            400
+        );
     }
 
-    $nik = trim($input["nik"] ?? "");
+    $nik = trim((string)($input["nik"] ?? ""));
     $password = $input["password"] ?? "";
-    $deviceId = trim($input["device_id"] ?? "");
+    $deviceId = trim((string)($input["device_id"] ?? ""));
 
-    if ($nik === "" || $password === "" || $deviceId === "") {
+    if (
+        $nik === "" ||
+        !is_string($password) ||
+        $password === "" ||
+        $deviceId === ""
+    ) {
         response(
             false,
             "NIK, password, dan device_id wajib diisi.",
@@ -49,11 +113,17 @@ try {
         );
     }
 
+    // =================================================
+    // 2. MULAI TRANSAKSI
+    // =================================================
+
     $connection->beginTransaction();
 
-    // =====================================================
-    // 1. AMBIL DATA AKUN
-    // =====================================================
+    // =================================================
+    // 3. AMBIL DATA AKUN
+    // Kunci baris user untuk mencegah login bersamaan
+    // melewati batas maksimal perangkat.
+    // =================================================
 
     $stmt = $connection->prepare("
         SELECT
@@ -65,7 +135,8 @@ try {
             u.role_id,
             r.nama_role AS role
         FROM users u
-        LEFT JOIN roles r ON r.id = u.role_id
+        INNER JOIN roles r
+            ON r.id = u.role_id
         WHERE u.nik = :nik
         LIMIT 1
         FOR UPDATE
@@ -77,9 +148,9 @@ try {
 
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
-    // =====================================================
-    // 2. VALIDASI NIK DAN PASSWORD
-    // =====================================================
+    // =================================================
+    // 4. VALIDASI NIK DAN PASSWORD
+    // =================================================
 
     if (
         !$user ||
@@ -96,11 +167,13 @@ try {
         );
     }
 
-    // =====================================================
-    // 3. VALIDASI STATUS AKUN
-    // =====================================================
+    // =================================================
+    // 5. VALIDASI STATUS AKUN
+    // =================================================
 
-    if (strtolower(trim($user["status"] ?? "")) !== "aktif") {
+    if (
+        strtolower(trim($user["status"] ?? "")) !== "aktif"
+    ) {
         $connection->rollBack();
 
         response(
@@ -111,9 +184,9 @@ try {
         );
     }
 
-    // =====================================================
-    // 4. VALIDASI ROLE
-    // =====================================================
+    // =================================================
+    // 6. VALIDASI ROLE
+    // =================================================
 
     $role = strtolower(trim($user["role"] ?? ""));
 
@@ -134,9 +207,9 @@ try {
         );
     }
 
-    // =====================================================
-    // 5. AMBIL PENGATURAN MASA SESI
-    // =====================================================
+    // =================================================
+    // 7. AMBIL PENGATURAN MASA SESI
+    // =================================================
 
     $stmtSetting = $connection->prepare("
         SELECT nilai
@@ -151,17 +224,20 @@ try {
 
     $setting = $stmtSetting->fetchColumn();
 
-    $masaSesi = ($setting !== false)
-        ? (int) $setting
-        : 7;
+    $masaSesi = 7;
 
-    if ($masaSesi < 1 || $masaSesi > 365) {
-        $masaSesi = 7;
+    if (
+        $setting !== false &&
+        is_numeric($setting) &&
+        (int)$setting >= 1 &&
+        (int)$setting <= 365
+    ) {
+        $masaSesi = (int)$setting;
     }
 
-    // =====================================================
-    // 6. HITUNG BATAS WAKTU SESI
-    // =====================================================
+    // =================================================
+    // 8. HITUNG BATAS WAKTU SESI
+    // =================================================
 
     $now = new DateTime(
         "now",
@@ -169,18 +245,20 @@ try {
     );
 
     $inactiveLimit = clone $now;
-    $inactiveLimit->modify("-" . $masaSesi . " days");
+    $inactiveLimit->modify("-{$masaSesi} days");
 
     $expiresAt = clone $now;
-    $expiresAt->modify("+" . $masaSesi . " days");
+    $expiresAt->modify("+{$masaSesi} days");
 
     $nowString = $now->format("Y-m-d H:i:s");
+
     $inactiveString = $inactiveLimit->format("Y-m-d H:i:s");
+
     $expiresString = $expiresAt->format("Y-m-d H:i:s");
 
-    // =====================================================
-    // 7. NONAKTIFKAN SESI KEDALUWARSA
-    // =====================================================
+    // =================================================
+    // 9. NONAKTIFKAN SESI KEDALUWARSA
+    // =================================================
 
     $stmtClean = $connection->prepare("
         UPDATE user_sessions
@@ -201,9 +279,9 @@ try {
         ":inactive_limit" => $inactiveString
     ]);
 
-    // =====================================================
-    // 8. GANTI SESI LAMA PADA PERANGKAT YANG SAMA
-    // =====================================================
+    // =================================================
+    // 10. GANTI SESI LAMA PADA PERANGKAT YANG SAMA
+    // =================================================
 
     $stmtSameDevice = $connection->prepare("
         UPDATE user_sessions
@@ -219,9 +297,9 @@ try {
         ":device_id" => $deviceId
     ]);
 
-    // =====================================================
-    // 9. HITUNG JUMLAH PERANGKAT AKTIF
-    // =====================================================
+    // =================================================
+    // 11. HITUNG PERANGKAT AKTIF
+    // =================================================
 
     $stmtCount = $connection->prepare("
         SELECT COUNT(*)
@@ -238,11 +316,11 @@ try {
         ":inactive_limit" => $inactiveString
     ]);
 
-    $jumlahSesi = (int) $stmtCount->fetchColumn();
+    $jumlahSesi = (int)$stmtCount->fetchColumn();
 
-    // =====================================================
-    // 10. BATAS MAKSIMAL DUA PERANGKAT
-    // =====================================================
+    // =================================================
+    // 12. BATAS MAKSIMAL DUA PERANGKAT
+    // =================================================
 
     if ($jumlahSesi >= 2) {
         $connection->rollBack();
@@ -255,17 +333,17 @@ try {
         );
     }
 
-    // =====================================================
-    // 11. BUAT TOKEN LOGIN
-    // =====================================================
+    // =================================================
+    // 13. BUAT TOKEN LOGIN
+    // =================================================
 
     $token = bin2hex(random_bytes(32));
 
     $tokenHash = hash("sha256", $token);
 
-    // =====================================================
-    // 12. SIMPAN SESI KE DATABASE
-    // =====================================================
+    // =================================================
+    // 14. SIMPAN SESI
+    // =================================================
 
     $stmtInsert = $connection->prepare("
         INSERT INTO user_sessions (
@@ -296,36 +374,43 @@ try {
         ":expires_at" => $expiresString
     ]);
 
-    // =====================================================
-    // 13. SELESAIKAN TRANSAKSI
-    // =====================================================
+    // =================================================
+    // 15. SELESAIKAN TRANSAKSI
+    // =================================================
 
     $connection->commit();
 
-    // =====================================================
-    // 14. KIRIM RESPONS KE ANDROID
-    // =====================================================
+    // =================================================
+    // 16. RESPONSE KE ANDROID
+    // =================================================
 
-    response(true, "Login berhasil.", [
-        "user_id" => (string) $user["id"],
-        "nik" => $user["nik"],
-        "nama_lengkap" => $user["nama_lengkap"],
-        "role" => $role,
-        "token" => $token,
-        "expires_at" => $expiresString,
-        "masa_sesi_tidak_aktif" => $masaSesi
-    ]);
+    response(
+        true,
+        "Login berhasil.",
+        [
+            "user_id" => (string)$user["id"],
+            "nik" => $user["nik"],
+            "nama_lengkap" => $user["nama_lengkap"],
+            "role" => $role,
+            "token" => $token,
+            "expires_at" => $expiresString,
+            "masa_sesi_tidak_aktif" => $masaSesi
+        ]
+    );
 
 } catch (PDOException $e) {
 
     if (
-        isset($connection) &&
+        $connection instanceof PDO &&
         $connection->inTransaction()
     ) {
         $connection->rollBack();
     }
 
-    error_log("SI ABSEN LOGIN DATABASE ERROR: " . $e->getMessage());
+    error_log(
+        "SI ABSEN LOGIN DATABASE ERROR: "
+        . $e->getMessage()
+    );
 
     response(
         false,
@@ -337,17 +422,20 @@ try {
 } catch (Throwable $e) {
 
     if (
-        isset($connection) &&
+        $connection instanceof PDO &&
         $connection->inTransaction()
     ) {
         $connection->rollBack();
     }
 
-    error_log("SI ABSEN LOGIN ERROR: " . $e->getMessage());
+    error_log(
+        "SI ABSEN LOGIN SERVER ERROR: "
+        . $e->getMessage()
+    );
 
     response(
         false,
-        "Terjadi kesalahan server. Silakan coba kembali.",
+        "Terjadi kesalahan pada server. Silakan coba kembali.",
         null,
         500
     );

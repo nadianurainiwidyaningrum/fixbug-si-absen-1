@@ -6,11 +6,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
@@ -22,6 +24,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
@@ -39,6 +43,8 @@ fun ProfilAdminScreen(navController: NavHostController) {
 
     var isLoading by remember { mutableStateOf(false) }
     var isLoggingOut by remember { mutableStateOf(false) }
+    var isUpdatingAccount by remember { mutableStateOf(false) }
+
     var showLogoutDialog by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
     var refreshKey by remember { mutableIntStateOf(0) }
@@ -66,6 +72,13 @@ fun ProfilAdminScreen(navController: NavHostController) {
             }
         )
     }
+
+    // FORM UBAH AKUN
+    var namaBaru by remember { mutableStateOf("") }
+    var nikBaru by remember { mutableStateOf("") }
+    var passwordLama by remember { mutableStateOf("") }
+    var passwordBaru by remember { mutableStateOf("") }
+    var konfirmasiPassword by remember { mutableStateOf("") }
 
     // =============================================
     // AMBIL DATA PROFIL ADMIN
@@ -116,6 +129,177 @@ fun ProfilAdminScreen(navController: NavHostController) {
     }
 
     // =============================================
+    // PROSES UBAH NAMA, NIK, DAN PASSWORD
+    // =============================================
+
+    suspend fun prosesUbahAkun() {
+
+        if (isUpdatingAccount) return
+
+        val namaYangDiubah = namaBaru.trim().takeIf {
+            it.isNotBlank() && it != namaAdmin
+        }
+
+        val nikYangDiubah = nikBaru.trim().takeIf {
+            it.isNotBlank() && it != nikAdmin
+        }
+
+        val passwordDiubah = passwordBaru.isNotBlank()
+
+        if (namaYangDiubah == null &&
+            nikYangDiubah == null &&
+            !passwordDiubah
+        ) {
+            Toast.makeText(
+                context,
+                "Tidak ada perubahan akun.",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        // VALIDASI NAMA
+        if (namaYangDiubah != null) {
+
+            if (namaYangDiubah.length < 3) {
+                Toast.makeText(
+                    context,
+                    "Nama lengkap minimal 3 karakter.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return
+            }
+
+            if (namaYangDiubah.length > 150) {
+                Toast.makeText(
+                    context,
+                    "Nama lengkap maksimal 150 karakter.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return
+            }
+        }
+
+        // VALIDASI NIK
+        if (nikYangDiubah != null &&
+            !nikYangDiubah.matches(Regex("^\\d{16}$"))
+        ) {
+            Toast.makeText(
+                context,
+                "NIK harus terdiri dari 16 angka.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        // VALIDASI PASSWORD
+        if (passwordDiubah) {
+
+            if (passwordLama.isBlank()) {
+                Toast.makeText(
+                    context,
+                    "Password lama wajib diisi.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return
+            }
+
+            if (passwordBaru.length < 8) {
+                Toast.makeText(
+                    context,
+                    "Password baru minimal 8 karakter.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return
+            }
+
+            if (passwordBaru != konfirmasiPassword) {
+                Toast.makeText(
+                    context,
+                    "Konfirmasi password baru tidak sama.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return
+            }
+        }
+
+        isUpdatingAccount = true
+
+        try {
+
+            val response = ApiService.ubahAkun(
+                context = context,
+                namaLengkapBaru = namaYangDiubah,
+                nikBaru = nikYangDiubah,
+                passwordLama = passwordLama.takeIf {
+                    passwordDiubah
+                },
+                passwordBaru = passwordBaru.takeIf {
+                    passwordDiubah
+                }
+            )
+
+            if (response.success) {
+
+                if (namaYangDiubah != null) {
+                    namaAdmin = namaYangDiubah
+                }
+
+                if (nikYangDiubah != null) {
+                    nikAdmin = nikYangDiubah
+                }
+
+                Toast.makeText(
+                    context,
+                    response.message.ifBlank {
+                        "Perubahan akun berhasil disimpan."
+                    },
+                    Toast.LENGTH_LONG
+                ).show()
+
+                // Password berubah berarti sesi lama dicabut server.
+                if (passwordDiubah) {
+
+                    SessionManager.clearSession(context)
+                    kembaliKeLogin()
+
+                } else {
+
+                    // Bersihkan form setelah perubahan berhasil.
+                    namaBaru = ""
+                    nikBaru = ""
+                    passwordLama = ""
+                    passwordBaru = ""
+                    konfirmasiPassword = ""
+
+                    refreshKey++
+                }
+
+            } else {
+
+                Toast.makeText(
+                    context,
+                    response.message.ifBlank {
+                        "Gagal mengubah akun."
+                    },
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+
+        } catch (e: Exception) {
+
+            Toast.makeText(
+                context,
+                e.message ?: "Terjadi kesalahan saat mengubah akun.",
+                Toast.LENGTH_LONG
+            ).show()
+
+        } finally {
+            isUpdatingAccount = false
+        }
+    }
+
+    // =============================================
     // PROSES LOGOUT
     // =============================================
 
@@ -126,6 +310,7 @@ fun ProfilAdminScreen(navController: NavHostController) {
         isLoggingOut = true
 
         try {
+
             val response = ApiService.logout(context)
 
             if (response.success) {
@@ -343,6 +528,271 @@ fun ProfilAdminScreen(navController: NavHostController) {
                 }
             }
 
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // =========================================
+            // PENGATURAN AKUN
+            // =========================================
+
+            SectionHeaderAdmin(
+                title = "Pengaturan Akun",
+                subtitle = "Ubah nama lengkap, NIK, atau password administrator"
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                ) {
+
+                    // ---------------------------------
+                    // UBAH NAMA LENGKAP
+                    // ---------------------------------
+
+                    Text(
+                        text = "Ubah Nama Lengkap",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedTextField(
+                        value = namaBaru,
+                        onValueChange = {
+                            if (it.length <= 150) {
+                                namaBaru = it
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = {
+                            Text("Nama Lengkap Baru")
+                        },
+                        placeholder = {
+                            Text("Masukkan nama lengkap")
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Person,
+                                contentDescription = null
+                            )
+                        },
+                        singleLine = true,
+                        enabled = !isUpdatingAccount
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = "Kosongkan jika tidak ingin mengubah nama.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 18.dp)
+                    )
+
+                    // ---------------------------------
+                    // UBAH NIK
+                    // ---------------------------------
+
+                    Text(
+                        text = "Ubah NIK",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedTextField(
+                        value = nikBaru,
+                        onValueChange = {
+                            if (it.length <= 16 && it.all(Char::isDigit)) {
+                                nikBaru = it
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = {
+                            Text("NIK Baru")
+                        },
+                        placeholder = {
+                            Text("Masukkan 16 angka NIK")
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Badge,
+                                contentDescription = null
+                            )
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number
+                        ),
+                        enabled = !isUpdatingAccount
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = "Kosongkan jika tidak ingin mengubah NIK.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 18.dp)
+                    )
+
+                    // ---------------------------------
+                    // UBAH PASSWORD
+                    // ---------------------------------
+
+                    Text(
+                        text = "Ubah Password",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedTextField(
+                        value = passwordLama,
+                        onValueChange = {
+                            passwordLama = it
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = {
+                            Text("Password Lama")
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Lock,
+                                contentDescription = null
+                            )
+                        },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password
+                        ),
+                        enabled = !isUpdatingAccount
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = passwordBaru,
+                        onValueChange = {
+                            passwordBaru = it
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = {
+                            Text("Password Baru")
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Lock,
+                                contentDescription = null
+                            )
+                        },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password
+                        ),
+                        enabled = !isUpdatingAccount
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = konfirmasiPassword,
+                        onValueChange = {
+                            konfirmasiPassword = it
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = {
+                            Text("Konfirmasi Password Baru")
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Security,
+                                contentDescription = null
+                            )
+                        },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password
+                        ),
+                        enabled = !isUpdatingAccount
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = "Kosongkan semua kolom password jika hanya ingin mengubah nama atau NIK. Password baru minimal 8 karakter.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    // ---------------------------------
+                    // TOMBOL SIMPAN
+                    // ---------------------------------
+
+                    Button(
+                        onClick = {
+                            coroutineScope.launch {
+                                prosesUbahAkun()
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        enabled = !isUpdatingAccount
+                    ) {
+
+                        if (isUpdatingAccount) {
+
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+
+                            Spacer(modifier = Modifier.width(10.dp))
+
+                            Text("Menyimpan...")
+
+                        } else {
+
+                            Icon(
+                                imageVector = Icons.Default.Security,
+                                contentDescription = null
+                            )
+
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            Text(
+                                text = "Simpan Perubahan",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
             // =========================================
             // STATUS DATA
             // =========================================
@@ -441,7 +891,7 @@ fun ProfilAdminScreen(navController: NavHostController) {
                     showLogoutDialog = true
                 },
 
-                enabled = !isLoggingOut,
+                enabled = !isLoggingOut && !isUpdatingAccount,
 
                 modifier = Modifier
                     .fillMaxWidth()

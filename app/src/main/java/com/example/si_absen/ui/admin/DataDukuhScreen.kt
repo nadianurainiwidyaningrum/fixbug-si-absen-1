@@ -1,6 +1,7 @@
 
 package com.example.si_absen.ui.admin
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -37,69 +38,27 @@ fun DataDukuhScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var search by remember {
-        mutableStateOf("")
-    }
+    var search by remember { mutableStateOf("") }
+    var dukuhList by remember { mutableStateOf<List<DukuhApi>>(emptyList()) }
 
-    var dukuhList by remember {
-        mutableStateOf<List<DukuhApi>>(emptyList())
-    }
+    var totalDukuh by remember { mutableIntStateOf(0) }
+    var jumlahDitemukan by remember { mutableIntStateOf(0) }
 
-    var totalDukuh by remember {
-        mutableIntStateOf(0)
-    }
+    var isLoading by remember { mutableStateOf(true) }
+    var isSaving by remember { mutableStateOf(false) }
 
-    var jumlahDitemukan by remember {
-        mutableIntStateOf(0)
-    }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var tambahError by remember { mutableStateOf<String?>(null) }
 
-    var isLoading by remember {
-        mutableStateOf(true)
-    }
+    var refreshKey by remember { mutableIntStateOf(0) }
+    var showTambahDialog by remember { mutableStateOf(false) }
 
-    var isSaving by remember {
-        mutableStateOf(false)
-    }
-
-    var errorMessage by remember {
-        mutableStateOf<String?>(null)
-    }
-
-    var tambahError by remember {
-        mutableStateOf<String?>(null)
-    }
-
-    var refreshKey by remember {
-        mutableIntStateOf(0)
-    }
-
-    var showTambahDialog by remember {
-        mutableStateOf(false)
-    }
-
-    var nik by remember {
-        mutableStateOf("")
-    }
-
-    var namaLengkap by remember {
-        mutableStateOf("")
-    }
-
-    var nomorWhatsapp by remember {
-        mutableStateOf("")
-    }
-
-    var wilayah by remember {
-        mutableStateOf("")
-    }
-
-    var alamat by remember {
-        mutableStateOf("")
-    }
-
-    var password by remember {
-        mutableStateOf("")
-    }
+    var nik by remember { mutableStateOf("") }
+    var namaLengkap by remember { mutableStateOf("") }
+    var nomorWhatsapp by remember { mutableStateOf("") }
+    var wilayah by remember { mutableStateOf("") }
+    var alamat by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
 
     // =====================================================
     // AMBIL DATA DUKUH DARI SERVER
@@ -120,8 +79,7 @@ fun DataDukuhScreen(
             jumlahDitemukan = response.jumlahDitemukan
 
         } catch (e: Exception) {
-            errorMessage = e.message
-                ?: "Gagal mengambil data Dukuh."
+            errorMessage = e.message ?: "Gagal mengambil data Dukuh."
         } finally {
             isLoading = false
         }
@@ -281,9 +239,7 @@ fun DataDukuhScreen(
             item {
                 OutlinedTextField(
                     value = search,
-                    onValueChange = {
-                        search = it
-                    },
+                    onValueChange = { search = it },
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = {
                         Text("Cari nama, wilayah, atau nomor HP")
@@ -297,9 +253,7 @@ fun DataDukuhScreen(
                     trailingIcon = {
                         if (search.isNotEmpty()) {
                             IconButton(
-                                onClick = {
-                                    search = ""
-                                }
+                                onClick = { search = "" }
                             ) {
                                 Text(
                                     text = "×",
@@ -411,9 +365,7 @@ fun DataDukuhScreen(
                             Spacer(modifier = Modifier.height(10.dp))
 
                             OutlinedButton(
-                                onClick = {
-                                    refreshKey++
-                                }
+                                onClick = { refreshKey++ }
                             ) {
                                 Text("Coba Lagi")
                             }
@@ -427,16 +379,12 @@ fun DataDukuhScreen(
             if (!isLoading && errorMessage == null) {
                 if (dukuhList.isEmpty()) {
                     item {
-                        EmptyDukuhCard(
-                            search = search
-                        )
+                        EmptyDukuhCard(search = search)
                     }
                 } else {
                     items(
                         items = dukuhList,
-                        key = {
-                            it.id
-                        }
+                        key = { it.id }
                     ) { dukuh ->
 
                         DukuhCard(
@@ -446,9 +394,7 @@ fun DataDukuhScreen(
 
                                 if (dukuhId != null) {
                                     navController.navigate(
-                                        Screen.DetailDukuh.createRoute(
-                                            dukuhId
-                                        )
+                                        Screen.DetailDukuh.createRoute(dukuhId)
                                     )
                                 }
                             }
@@ -621,7 +567,7 @@ fun DataDukuhScreen(
                                     tambahError = null
 
                                     try {
-                                        ApiService.tambahDukuh(
+                                        val response = ApiService.tambahDukuh(
                                             context = context,
                                             nik = nik.trim(),
                                             namaLengkap = namaLengkap.trim(),
@@ -632,12 +578,27 @@ fun DataDukuhScreen(
                                             password = password
                                         )
 
-                                        showTambahDialog = false
-                                        refreshKey++
+                                        if (response.success) {
+                                            Toast.makeText(
+                                                context,
+                                                response.message.ifBlank {
+                                                    "Akun Dukuh berhasil ditambahkan."
+                                                },
+                                                Toast.LENGTH_LONG
+                                            ).show()
+
+                                            showTambahDialog = false
+                                            refreshKey++
+
+                                        } else {
+                                            tambahError = response.message.ifBlank {
+                                                "Server menolak penambahan akun Dukuh."
+                                            }
+                                        }
 
                                     } catch (e: Exception) {
                                         tambahError = e.message
-                                            ?: "Gagal menambahkan Dukuh."
+                                            ?: "Terjadi kesalahan saat menambahkan Dukuh."
                                     } finally {
                                         isSaving = false
                                     }
@@ -679,6 +640,9 @@ fun DataDukuhScreen(
     }
 }
 
+// =====================================================
+// KARTU DUKUH
+// =====================================================
 
 @Composable
 private fun DukuhCard(
@@ -699,9 +663,7 @@ private fun DukuhCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable {
-                onClick()
-            },
+            .clickable { onClick() },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = colorScheme.surface
@@ -825,6 +787,9 @@ private fun DukuhCard(
     }
 }
 
+// =====================================================
+// TAMPILAN KOSONG
+// =====================================================
 
 @Composable
 private fun EmptyDukuhCard(

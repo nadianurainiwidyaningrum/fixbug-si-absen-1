@@ -1,536 +1,336 @@
 
 <?php
 
-header('Content-Type: application/json; charset=utf-8');
-date_default_timezone_set('Asia/Jakarta');
+// =====================================================
+// SI ABSEN - DETAIL DUKUH (ADMIN)
+// =====================================================
 
-/*
-|--------------------------------------------------------------------------
-| SI ABSEN - DASHBOARD DUKUH
-|--------------------------------------------------------------------------
-| - Mengambil data berdasarkan akun Dukuh yang sedang login.
-| - Role Dukuh menggunakan role_id = 3.
-| - Profil diambil dari tabel users.
-| - Statistik diambil dari tabel absensi.
-| - Tidak menggunakan data dummy.
-| - Tidak menerapkan aturan keterlambatan Pegawai.
-|--------------------------------------------------------------------------
-*/
+ob_start();
 
-function jsonResponse(
+date_default_timezone_set("Asia/Jakarta");
+
+ini_set("display_errors", "0");
+ini_set("log_errors", "1");
+error_reporting(E_ALL);
+
+header("Content-Type: application/json; charset=UTF-8");
+
+// =====================================================
+// RESPONSE JSON
+// =====================================================
+
+function response(
     bool $success,
     string $message,
     $data = null,
-    int $httpCode = 200
+    int $code = 200
 ): void {
-    http_response_code($httpCode);
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
 
-    echo json_encode(
-        [
-            'success' => $success,
-            'message' => $message,
-            'data' => $data
-        ],
-        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
-    );
+    http_response_code($code);
+
+    echo json_encode([
+        "success" => $success,
+        "message" => $message,
+        "data" => $data
+    ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 
     exit;
 }
 
-/*
-|--------------------------------------------------------------------------
-| AMBIL HEADER AUTHORIZATION
-|--------------------------------------------------------------------------
-*/
+// =====================================================
+// VALIDASI METHOD
+// =====================================================
 
-function getAuthorizationHeader(): string
-{
-    if (function_exists('getallheaders')) {
-        $headers = getallheaders();
+if ($_SERVER["REQUEST_METHOD"] !== "GET") {
+    header("Allow: GET");
 
-        foreach ($headers as $key => $value) {
-            if (strtolower((string) $key) === 'authorization') {
-                return trim((string) $value);
-            }
-        }
-    }
-
-    return trim(
-        (string) (
-            $_SERVER['HTTP_AUTHORIZATION']
-            ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION']
-            ?? ''
-        )
-    );
-}
-
-/*
-|--------------------------------------------------------------------------
-| VALIDASI METHOD
-|--------------------------------------------------------------------------
-*/
-
-if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
-    jsonResponse(
+    response(
         false,
-        'Method tidak diizinkan. Gunakan GET.',
+        "Metode request tidak diizinkan.",
         null,
         405
     );
 }
 
-/*
-|--------------------------------------------------------------------------
-| KONFIGURASI DATABASE
-|--------------------------------------------------------------------------
-*/
+// =====================================================
+// VALIDASI ID DUKUH
+// =====================================================
 
-$host = 'localhost';
-$dbname = 'si_absen';
-$dbUser = 'root';
-$dbPassword = '';
+$idDukuh = filter_input(
+    INPUT_GET,
+    "id",
+    FILTER_VALIDATE_INT
+);
 
-$pdo = null;
+if (!$idDukuh || $idDukuh <= 0) {
+    response(
+        false,
+        "ID Dukuh tidak valid.",
+        null,
+        400
+    );
+}
+
+// =====================================================
+// HEADER TOKEN
+// =====================================================
+
+$headers = function_exists("getallheaders")
+    ? getallheaders()
+    : [];
+
+$authorization = "";
+
+foreach ($headers as $key => $value) {
+    if (strtolower($key) === "authorization") {
+        $authorization = trim($value);
+        break;
+    }
+}
+
+if ($authorization === "") {
+    $authorization = trim(
+        $_SERVER["HTTP_AUTHORIZATION"]
+        ?? $_SERVER["REDIRECT_HTTP_AUTHORIZATION"]
+        ?? ""
+    );
+}
+
+if (!preg_match('/^Bearer\s+(.+)$/i', $authorization, $matches)) {
+    response(
+        false,
+        "Token autentikasi tidak ditemukan.",
+        null,
+        401
+    );
+}
+
+$token = trim($matches[1]);
+
+if ($token === "") {
+    response(
+        false,
+        "Token autentikasi tidak valid.",
+        null,
+        401
+    );
+}
+
+// =====================================================
+// KONEKSI DATABASE
+// =====================================================
 
 try {
 
-    /*
-    |--------------------------------------------------------------------------
-    | KONEKSI DATABASE
-    |--------------------------------------------------------------------------
-    */
+    require_once __DIR__ . "/config/database.php";
 
-    $pdo = new PDO(
-        "mysql:host={$host};dbname={$dbname};charset=utf8mb4",
-        $dbUser,
-        $dbPassword,
-        [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES => false
-        ]
-    );
+    $database = new Database();
+    $connection = $database->getConnection();
 
-    /*
-    |--------------------------------------------------------------------------
-    | AMBIL PENGATURAN MASA SESI
-    |--------------------------------------------------------------------------
-    */
-
-    $stmtPengaturan = $pdo->prepare(
-        'SELECT nilai
-         FROM pengaturan_sistem
-         WHERE kunci = :kunci
-         LIMIT 1'
-    );
-
-    $stmtPengaturan->execute([
-        ':kunci' => 'masa_sesi_tidak_aktif'
-    ]);
-
-    $masaSesi = (int) (
-        $stmtPengaturan->fetchColumn() ?: 7
-    );
-
-    if ($masaSesi < 1) {
-        $masaSesi = 7;
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | VALIDASI BEARER TOKEN
-    |--------------------------------------------------------------------------
-    */
-
-    $authorization = getAuthorizationHeader();
-
-    if (
-        !preg_match(
-            '/^Bearer\s+(.+)$/i',
-            $authorization,
-            $matches
-        )
-    ) {
-        jsonResponse(
-            false,
-            'Token tidak ditemukan.',
-            null,
-            401
+    if (!$connection instanceof PDO) {
+        throw new RuntimeException(
+            "Koneksi database PDO tidak tersedia."
         );
     }
 
-    $token = trim($matches[1]);
-
-    if ($token === '') {
-        jsonResponse(
-            false,
-            'Token tidak valid.',
-            null,
-            401
-        );
-    }
-
-    $tokenHash = hash('sha256', $token);
-
-    /*
-    |--------------------------------------------------------------------------
-    | VALIDASI SESI PENGGUNA
-    |--------------------------------------------------------------------------
-    */
-
-    $stmtSesi = $pdo->prepare(
-        'SELECT user_id
-         FROM user_sessions
-         WHERE token_hash = :token_hash
-           AND revoked_at IS NULL
-           AND expires_at > NOW()
-         LIMIT 1'
+    $connection->setAttribute(
+        PDO::ATTR_ERRMODE,
+        PDO::ERRMODE_EXCEPTION
     );
+
+    $connection->setAttribute(
+        PDO::ATTR_EMULATE_PREPARES,
+        false
+    );
+
+    $connection->exec("SET time_zone = '+07:00'");
+
+    // =================================================
+    // 1. VALIDASI SESSION ADMIN
+    // =================================================
+
+    $tokenHash = hash("sha256", $token);
+
+    $stmtSesi = $connection->prepare("
+        SELECT
+            us.id AS session_id,
+            us.user_id,
+            u.role_id,
+            u.status
+        FROM user_sessions us
+        INNER JOIN users u
+            ON u.id = us.user_id
+        WHERE us.token_hash = :token_hash
+          AND us.revoked_at IS NULL
+          AND us.expires_at > NOW()
+          AND u.status = 'aktif'
+          AND u.role_id = 1
+        LIMIT 1
+    ");
 
     $stmtSesi->execute([
-        ':token_hash' => $tokenHash
+        ":token_hash" => $tokenHash
     ]);
 
-    $sesi = $stmtSesi->fetch();
+    $sesi = $stmtSesi->fetch(PDO::FETCH_ASSOC);
 
     if (!$sesi) {
-        jsonResponse(
+        response(
             false,
-            'Sesi tidak ditemukan atau sudah kedaluwarsa. Silakan login kembali.',
+            "Sesi Admin tidak valid atau telah berakhir.",
             null,
             401
         );
     }
 
-    $userId = (int) $sesi['user_id'];
+    // =================================================
+    // 2. AMBIL PROFIL DUKUH
+    // =================================================
 
-    /*
-    |--------------------------------------------------------------------------
-    | AMBIL PROFIL DUKUH
-    |--------------------------------------------------------------------------
-    */
-
-    $stmtUser = $pdo->prepare(
-        'SELECT
-            u.id,
-            u.nik,
-            u.nama_lengkap,
-            u.nomor_whatsapp,
-            u.email,
-            u.jabatan,
-            u.wilayah,
-            u.alamat,
-            u.foto_profil,
-            u.status,
-            u.role_id,
-            r.nama_role
-         FROM users u
-         INNER JOIN roles r
-            ON r.id = u.role_id
-         WHERE u.id = :user_id
-           AND u.role_id = 3
-           AND u.status = :status
-         LIMIT 1'
-    );
-
-    $stmtUser->execute([
-        ':user_id' => $userId,
-        ':status' => 'aktif'
-    ]);
-
-    $user = $stmtUser->fetch();
-
-    if (!$user) {
-        jsonResponse(
-            false,
-            'Akun Dukuh tidak ditemukan, tidak aktif, atau tidak memiliki akses.',
-            null,
-            403
-        );
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | TANGGAL DAN PERIODE
-    |--------------------------------------------------------------------------
-    */
-
-    $tanggalHariIni = date('Y-m-d');
-    $bulanIni = date('Y-m');
-
-    $awalBulan = date('Y-m-01');
-    $awalBulanBerikutnya = date(
-        'Y-m-d',
-        strtotime('first day of next month')
-    );
-
-    $labelBulan = date('F Y');
-
-    $namaBulanIndonesia = [
-        'January' => 'Januari',
-        'February' => 'Februari',
-        'March' => 'Maret',
-        'April' => 'April',
-        'May' => 'Mei',
-        'June' => 'Juni',
-        'July' => 'Juli',
-        'August' => 'Agustus',
-        'September' => 'September',
-        'October' => 'Oktober',
-        'November' => 'November',
-        'December' => 'Desember'
-    ];
-
-    $labelBulan = str_replace(
-        array_keys($namaBulanIndonesia),
-        array_values($namaBulanIndonesia),
-        $labelBulan
-    );
-
-    /*
-    |--------------------------------------------------------------------------
-    | STATISTIK KEHADIRAN BULAN INI
-    |--------------------------------------------------------------------------
-    */
-
-    $stmtKehadiran = $pdo->prepare(
-        "SELECT COUNT(DISTINCT tanggal)
-         FROM absensi
-         WHERE user_id = :user_id
-           AND jenis_absensi = 'masuk'
-           AND tanggal >= :awal_bulan
-           AND tanggal < :akhir_bulan"
-    );
-
-    $stmtKehadiran->execute([
-        ':user_id' => $userId,
-        ':awal_bulan' => $awalBulan,
-        ':akhir_bulan' => $awalBulanBerikutnya
-    ]);
-
-    $jumlahHariHadir = (int) $stmtKehadiran->fetchColumn();
-
-    /*
-    |--------------------------------------------------------------------------
-    | STATISTIK KEGIATAN BULAN INI
-    |--------------------------------------------------------------------------
-    */
-
-    $stmtJumlahKegiatan = $pdo->prepare(
-        "SELECT COUNT(*)
-         FROM absensi
-         WHERE user_id = :user_id
-           AND jenis_absensi = 'kegiatan'
-           AND tanggal >= :awal_bulan
-           AND tanggal < :akhir_bulan"
-    );
-
-    $stmtJumlahKegiatan->execute([
-        ':user_id' => $userId,
-        ':awal_bulan' => $awalBulan,
-        ':akhir_bulan' => $awalBulanBerikutnya
-    ]);
-
-    $jumlahKegiatan = (int) $stmtJumlahKegiatan->fetchColumn();
-
-    /*
-    |--------------------------------------------------------------------------
-    | ABSENSI HARI INI
-    |--------------------------------------------------------------------------
-    */
-
-    $stmtAbsensiHariIni = $pdo->prepare(
-        "SELECT
-            jenis_absensi,
-            waktu_absensi,
-            status_verifikasi
-         FROM absensi
-         WHERE user_id = :user_id
-           AND tanggal = :tanggal
-           AND jenis_absensi IN ('masuk', 'pulang')
-         ORDER BY waktu_absensi ASC"
-    );
-
-    $stmtAbsensiHariIni->execute([
-        ':user_id' => $userId,
-        ':tanggal' => $tanggalHariIni
-    ]);
-
-    $daftarAbsensiHariIni = $stmtAbsensiHariIni->fetchAll();
-
-    $jamMasukHariIni = null;
-    $jamPulangHariIni = null;
-
-    foreach ($daftarAbsensiHariIni as $absensi) {
-
-        $jenis = strtolower(
-            trim((string) $absensi['jenis_absensi'])
-        );
-
-        $waktu = (string) $absensi['waktu_absensi'];
-
-        if ($jenis === 'masuk' && $jamMasukHariIni === null) {
-            $jamMasukHariIni = date('H:i', strtotime($waktu));
-        }
-
-        if ($jenis === 'pulang') {
-            $jamPulangHariIni = date('H:i', strtotime($waktu));
-        }
-    }
-
-    $statusAbsensiHariIni = (
-        $jamMasukHariIni !== null
-    ) ? 'Hadir' : 'Belum presensi';
-
-    /*
-    |--------------------------------------------------------------------------
-    | KEGIATAN TERAKHIR
-    |--------------------------------------------------------------------------
-    */
-
-    $stmtKegiatanTerakhir = $pdo->prepare(
-        "SELECT
+    $stmtProfil = $connection->prepare("
+        SELECT
             id,
+            nik,
+            nama_lengkap,
+            nomor_whatsapp,
+            jabatan,
+            wilayah,
+            alamat,
+            status,
+            created_at
+        FROM users
+        WHERE id = :id
+          AND role_id = 3
+        LIMIT 1
+    ");
+
+    $stmtProfil->execute([
+        ":id" => $idDukuh
+    ]);
+
+    $profil = $stmtProfil->fetch(PDO::FETCH_ASSOC);
+
+    if (!$profil) {
+        response(
+            false,
+            "Data Dukuh tidak ditemukan.",
+            null,
+            404
+        );
+    }
+
+    // =================================================
+    // 3. AMBIL RIWAYAT ABSENSI DUKUH
+    // =================================================
+
+    $stmtRiwayat = $connection->prepare("
+        SELECT
+            id,
+            jenis_absensi,
             tanggal,
             waktu_absensi,
-            kategori_kegiatan,
             keterangan,
-            foto_path,
-            latitude,
-            longitude,
-            status_verifikasi
-         FROM absensi
-         WHERE user_id = :user_id
-           AND jenis_absensi = 'kegiatan'
-         ORDER BY waktu_absensi DESC
-         LIMIT 5"
-    );
+            status_verifikasi,
+            catatan_admin
+        FROM absensi
+        WHERE user_id = :user_id
+        ORDER BY waktu_absensi DESC, id DESC
+    ");
 
-    $stmtKegiatanTerakhir->execute([
-        ':user_id' => $userId
+    $stmtRiwayat->execute([
+        ":user_id" => $idDukuh
     ]);
 
-    $daftarKegiatan = [];
+    $rowsRiwayat = $stmtRiwayat->fetchAll(PDO::FETCH_ASSOC);
 
-    foreach ($stmtKegiatanTerakhir->fetchAll() as $kegiatan) {
+    // =================================================
+    // 4. FORMAT RIWAYAT UNTUK ANDROID
+    // =================================================
 
-        $keterangan = (string) (
-            $kegiatan['keterangan'] ?? ''
-        );
+    $riwayat = [];
 
-        $namaKegiatan = '';
+    foreach ($rowsRiwayat as $row) {
 
-        if (
-            preg_match(
-                '/Nama kegiatan:\s*(.*?)\s*\|\s*Keterangan:/i',
-                $keterangan,
-                $matches
-            )
-        ) {
-            $namaKegiatan = trim($matches[1]);
-        }
+        $riwayat[] = [
+            "id" => (string) $row["id"],
 
-        $daftarKegiatan[] = [
-            'id' => (string) $kegiatan['id'],
-            'tanggal' => (string) $kegiatan['tanggal'],
-            'waktu' => date(
-                'H:i',
-                strtotime($kegiatan['waktu_absensi'])
-            ),
-            'waktu_absensi' => (string) $kegiatan['waktu_absensi'],
-            'nama_kegiatan' => $namaKegiatan,
-            'kategori_kegiatan' => (
-                $kegiatan['kategori_kegiatan'] ?? ''
-            ),
-            'keterangan' => $keterangan,
-            'foto_path' => $kegiatan['foto_path'],
-            'latitude' => $kegiatan['latitude'],
-            'longitude' => $kegiatan['longitude'],
-            'status_verifikasi' => $kegiatan['status_verifikasi']
+            "jenis_absensi" =>
+                $row["jenis_absensi"] ?? "",
+
+            // Tidak ada kolom kategori_kegiatan
+            "kategori_kegiatan" => "",
+
+            "tanggal" =>
+                $row["tanggal"] ?? "",
+
+            "waktu_absensi" =>
+                $row["waktu_absensi"] ?? "",
+
+            "keterangan" =>
+                $row["keterangan"] ?? "",
+
+            "status_verifikasi" =>
+                $row["status_verifikasi"] ?? "",
+
+            "catatan_admin" =>
+                $row["catatan_admin"] ?? ""
         ];
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | PERBARUI AKTIVITAS SESI
-    |--------------------------------------------------------------------------
-    */
+    // =================================================
+    // 5. PERBARUI AKTIVITAS SESSION ADMIN
+    // =================================================
 
-    $stmtUpdateSesi = $pdo->prepare(
-        "UPDATE user_sessions
-         SET last_activity_at = NOW(),
-             expires_at = DATE_ADD(NOW(), INTERVAL {$masaSesi} DAY)
-         WHERE token_hash = :token_hash"
-    );
+    $stmtUpdate = $connection->prepare("
+        UPDATE user_sessions
+        SET last_activity_at = NOW()
+        WHERE id = :session_id
+          AND revoked_at IS NULL
+    ");
 
-    $stmtUpdateSesi->execute([
-        ':token_hash' => $tokenHash
+    $stmtUpdate->execute([
+        ":session_id" => $sesi["session_id"]
     ]);
 
-    /*
-    |--------------------------------------------------------------------------
-    | SUSUN DATA DASHBOARD
-    |--------------------------------------------------------------------------
-    */
+    // =================================================
+    // 6. RESPONSE DETAIL DUKUH
+    // =================================================
 
-    $dataDashboard = [
-
-        'profil' => [
-            'user_id' => (string) $user['id'],
-            'nik' => $user['nik'],
-            'nama_lengkap' => $user['nama_lengkap'],
-            'nomor_whatsapp' => $user['nomor_whatsapp'],
-            'email' => $user['email'],
-            'jabatan' => $user['jabatan'],
-            'wilayah' => $user['wilayah'],
-            'alamat' => $user['alamat'],
-            'foto_profil' => $user['foto_profil'],
-            'role_id' => (int) $user['role_id'],
-            'role' => $user['nama_role'],
-            'status' => $user['status']
-        ],
-
-        'ringkasan' => [
-            'bulan' => $bulanIni,
-            'label_bulan' => $labelBulan,
-            'jumlah_hari_hadir' => $jumlahHariHadir,
-            'jumlah_kegiatan' => $jumlahKegiatan
-        ],
-
-        'absensi_hari_ini' => [
-            'tanggal' => $tanggalHariIni,
-            'status' => $statusAbsensiHariIni,
-            'jam_masuk' => $jamMasukHariIni,
-            'jam_pulang' => $jamPulangHariIni
-        ],
-
-        'kegiatan_terakhir' => $daftarKegiatan,
-
-        'jumlah_kegiatan_terakhir' => count($daftarKegiatan)
-    ];
-
-    /*
-    |--------------------------------------------------------------------------
-    | RESPONSE BERHASIL
-    |--------------------------------------------------------------------------
-    */
-
-    jsonResponse(
+    response(
         true,
-        'Data dashboard Dukuh berhasil diambil.',
-        $dataDashboard
+        "Detail Dukuh berhasil ditemukan.",
+        [
+            "dukuh" => [
+                "id" => (string) $profil["id"],
+                "nik" => $profil["nik"] ?? "",
+                "nama_lengkap" => $profil["nama_lengkap"] ?? "",
+                "nomor_whatsapp" => $profil["nomor_whatsapp"] ?? "",
+                "jabatan" => $profil["jabatan"] ?? "",
+                "wilayah" => $profil["wilayah"] ?? "",
+                "alamat" => $profil["alamat"] ?? "",
+                "status" => $profil["status"] ?? "",
+                "created_at" => $profil["created_at"] ?? ""
+            ],
+
+            "riwayat" => $riwayat,
+
+            "total_riwayat" => count($riwayat)
+        ]
     );
 
 } catch (PDOException $e) {
 
     error_log(
-        'SI ABSEN DASHBOARD DUKUH PDOException: '
+        "SI ABSEN DETAIL DUKUH DATABASE ERROR: "
         . $e->getMessage()
     );
 
-    jsonResponse(
+    response(
         false,
-        'Terjadi kesalahan database saat mengambil dashboard Dukuh.',
+        "Terjadi kesalahan database.",
         null,
         500
     );
@@ -538,13 +338,13 @@ try {
 } catch (Throwable $e) {
 
     error_log(
-        'SI ABSEN DASHBOARD DUKUH Throwable: '
+        "SI ABSEN DETAIL DUKUH SERVER ERROR: "
         . $e->getMessage()
     );
 
-    jsonResponse(
+    response(
         false,
-        'Terjadi kesalahan pada server saat mengambil dashboard Dukuh.',
+        "Terjadi kesalahan pada server.",
         null,
         500
     );

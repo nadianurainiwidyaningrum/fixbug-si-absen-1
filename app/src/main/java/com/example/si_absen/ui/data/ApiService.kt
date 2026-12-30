@@ -436,7 +436,7 @@ data class DashboardDukuhProfilApi(
 
 object ApiService {
 
-    private const val BASE_URL = "http://192.168.1.6/si_absen_api/"
+    private const val BASE_URL = "http://192.168.1.4/si_absen_api/"
 
     private const val PENGUMUMAN_URL =
         BASE_URL + "pengumuman.php"
@@ -445,10 +445,10 @@ object ApiService {
     private const val ABSEN_MASUK_URL = BASE_URL + "absensi_masuk_perbaikan.php"
     private const val ABSEN_PULANG_URL = BASE_URL + "absensi_pulang.php"
     private const val ABSEN_KEGIATAN_URL = BASE_URL + "absensi_kegiatan.php"
-    private const val RIWAYAT_PEGAWAI_URL = BASE_URL + "riwayat_pegawai.php"
-    private const val PROFIL_PEGAWAI_URL = BASE_URL + "profil_pegawai.php"
+    private const val RIWAYAT_PEGAWAI_URL = BASE_URL + "riwayat_pegawaidukuh.php"
+    private const val PROFIL_PEGAWAI_URL = BASE_URL + "profil_alluser.php"
     private const val PROFIL_DUKUH_URL =
-        BASE_URL + "profil_dukuh.php"
+        BASE_URL + "profil_alluser.php"
     private const val UPDATE_PROFIL_PEGAWAI_URL = BASE_URL + "update_profil_pegawai.php"
     private const val JADWAL_KERJA_URL = BASE_URL + "jadwal_kerja.php"
     private const val NOTIFIKASI_URL = BASE_URL + "notifikasi_pegawai.php"
@@ -459,7 +459,7 @@ object ApiService {
     private const val TAMBAH_PEGAWAI_URL = BASE_URL + "tambah_pegawai.php"
     private const val DETAIL_PEGAWAI_URL = BASE_URL + "detail_pegawai.php"
     private const val DATA_DUKUH_URL = BASE_URL + "data_dukuh.php"
-    private const val TAMBAH_DUKUH_URL = BASE_URL + "tambah_dukuh.php"
+    private const val TAMBAH_DUKUH_URL = BASE_URL + "tambah_pegawai.php"
     private const val DETAIL_DUKUH_URL = BASE_URL + "detail_dukuh.php"
     private const val LAPORAN_ADMIN_URL = BASE_URL + "laporan.php"
     private const val LOG_AKTIVITAS_ADMIN_URL = BASE_URL + "log_aktivitas.php"
@@ -474,7 +474,7 @@ object ApiService {
     // Endpoint Pengaturan Sistem
     private const val PENGATURAN_SISTEM_URL =
         BASE_URL + "pengaturan_sistem.php"
-
+    private const val UBAH_AKUN_URL = BASE_URL + "ubah_akun.php"
 // HELER WAKTU
     private fun waktuPresensiSekarang(): String {
         return SimpleDateFormat(
@@ -505,9 +505,11 @@ object ApiService {
     // HELPER RESPONS SERVER
     // =====================================================
 
+
     private fun bacaRespons(
         connection: HttpURLConnection
     ): JSONObject {
+
         val statusCode = connection.responseCode
 
         val responseStream = if (statusCode in 200..299) {
@@ -517,14 +519,46 @@ object ApiService {
         }
 
         val responseText = responseStream
-            ?.bufferedReader()
+            ?.bufferedReader(Charsets.UTF_8)
             ?.use { it.readText() }
+            ?.trim()
             ?: throw Exception(
-                "Server tidak memberikan respons. Kode: $statusCode"
+                "Server tidak memberikan respons. Kode HTTP: $statusCode"
             )
 
-        return JSONObject(responseText)
+        // Periksa apakah respons kosong
+        if (responseText.isBlank()) {
+            throw Exception(
+                "Respons server kosong. Kode HTTP: $statusCode"
+            )
+        }
+
+        // Periksa apakah respons benar-benar JSON
+        if (!responseText.startsWith("{")) {
+
+            val cuplikanError = responseText
+                .replace(Regex("<[^>]*>"), " ")
+                .replace(Regex("\\s+"), " ")
+                .take(500)
+
+            throw Exception(
+                "Respons server bukan JSON.\n" +
+                        "Kode HTTP: $statusCode\n" +
+                        "Isi respons: $cuplikanError"
+            )
+        }
+
+        return try {
+            JSONObject(responseText)
+        } catch (e: Exception) {
+            throw Exception(
+                "Format JSON dari server tidak valid. " +
+                        "Kode HTTP: $statusCode. " +
+                        "Detail: ${e.message}"
+            )
+        }
     }
+
 
     private fun buatAttendanceResponse(
         json: JSONObject
@@ -947,6 +981,7 @@ object ApiService {
                 put("wilayah", wilayah.trim())
                 put("alamat", alamat.trim())
                 put("password", password)
+                put("jenis_akun", "pegawai")
             }
 
             connection.outputStream.use {
@@ -1137,6 +1172,7 @@ object ApiService {
             connection.setRequestProperty("Accept", "application/json")
 
             val requestJson = JSONObject().apply {
+                put("jenis_akun", "dukuh")
                 put("nik", nik.trim())
                 put("nama_lengkap", namaLengkap.trim())
                 put("nomor_whatsapp", nomorWhatsapp.trim())
@@ -1684,6 +1720,65 @@ object ApiService {
     }
 
     // =====================================================
+// ADMIN: NONAKTIFKAN AKUN PEGAWAI / DUKUH
+// =====================================================
+
+    suspend fun nonaktifkanPengguna(
+        context: Context,
+        userId: String
+    ): AttendanceResponse = withContext(Dispatchers.IO) {
+
+        val token = getTokenWajib(context)
+
+        if (userId.isBlank()) {
+            throw Exception("ID pengguna tidak valid.")
+        }
+
+        val connection = URL(
+            BASE_URL + "nonaktifkan_pengguna.php"
+        ).openConnection() as HttpURLConnection
+
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 20000
+            connection.doInput = true
+            connection.doOutput = true
+            connection.useCaches = false
+
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer $token"
+            )
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json; charset=UTF-8"
+            )
+            connection.setRequestProperty(
+                "Accept",
+                "application/json"
+            )
+
+            val requestJson = JSONObject().apply {
+                put("user_id", userId.toIntOrNull()
+                    ?: throw Exception("ID pengguna harus berupa angka."))
+            }
+
+            connection.outputStream.use { output ->
+                output.write(
+                    requestJson.toString().toByteArray(Charsets.UTF_8)
+                )
+                output.flush()
+            }
+
+            buatAttendanceResponse(bacaRespons(connection))
+
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    // =====================================================
     // HELPER URL FOTO ABSENSI
     // =====================================================
 
@@ -1699,7 +1794,140 @@ object ApiService {
         return BASE_URL + path.removePrefix("/")
     }
 
-    // =====================================================
+// =====================================================
+// UBAH NAMA LENGKAP, NIK, DAN PASSWORD AKUN
+// =====================================================
+
+    suspend fun ubahAkun(
+        context: Context,
+        targetUserId: String? = null,
+        namaLengkapBaru: String? = null,
+        nikBaru: String? = null,
+        passwordLama: String? = null,
+        passwordBaru: String? = null
+    ): AttendanceResponse = withContext(Dispatchers.IO) {
+
+        val token = getTokenWajib(context)
+
+        // =============================================
+        // VALIDASI DATA
+        // =============================================
+
+        if (
+            namaLengkapBaru.isNullOrBlank() &&
+            nikBaru.isNullOrBlank() &&
+            passwordBaru.isNullOrBlank()
+        ) {
+            throw Exception("Tidak ada perubahan akun yang dimasukkan.")
+        }
+
+        if (!namaLengkapBaru.isNullOrBlank()) {
+
+            if (namaLengkapBaru.trim().length < 3) {
+                throw Exception("Nama lengkap minimal 3 karakter.")
+            }
+
+            if (namaLengkapBaru.trim().length > 150) {
+                throw Exception("Nama lengkap maksimal 150 karakter.")
+            }
+        }
+
+        if (!nikBaru.isNullOrBlank()) {
+
+            if (!nikBaru.matches(Regex("^\\d{16}$"))) {
+                throw Exception("NIK harus terdiri dari 16 angka.")
+            }
+        }
+
+        if (!passwordBaru.isNullOrBlank()) {
+
+            if (passwordBaru.length < 8) {
+                throw Exception("Password baru minimal 8 karakter.")
+            }
+
+            if (
+                passwordLama.isNullOrBlank() &&
+                targetUserId.isNullOrBlank()
+            ) {
+                throw Exception("Password lama wajib diisi.")
+            }
+        }
+
+        // =============================================
+        // SIAPKAN REQUEST JSON
+        // =============================================
+
+        val requestJson = JSONObject().apply {
+
+            if (!targetUserId.isNullOrBlank()) {
+                put("target_user_id", targetUserId)
+            }
+
+            if (!namaLengkapBaru.isNullOrBlank()) {
+                put("nama_lengkap_baru", namaLengkapBaru.trim())
+            }
+
+            if (!nikBaru.isNullOrBlank()) {
+                put("nik_baru", nikBaru.trim())
+            }
+
+            if (!passwordLama.isNullOrBlank()) {
+                put("password_lama", passwordLama)
+            }
+
+            if (!passwordBaru.isNullOrBlank()) {
+                put("password_baru", passwordBaru)
+            }
+        }
+
+        // =============================================
+        // KIRIM REQUEST KE SERVER
+        // =============================================
+
+        val connection =
+            URL(UBAH_AKUN_URL).openConnection() as HttpURLConnection
+
+        try {
+
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 20000
+            connection.doInput = true
+            connection.doOutput = true
+            connection.useCaches = false
+
+            connection.setRequestProperty(
+                "Authorization",
+                "Bearer $token"
+            )
+
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json; charset=UTF-8"
+            )
+
+            connection.setRequestProperty(
+                "Accept",
+                "application/json"
+            )
+
+            connection.outputStream.use { output ->
+
+                output.write(
+                    requestJson.toString().toByteArray(Charsets.UTF_8)
+                )
+
+                output.flush()
+            }
+
+            buatAttendanceResponse(bacaRespons(connection))
+
+        } finally {
+
+            connection.disconnect()
+        }
+    }
+    //=====================================================
     // LOGOUT
     // =====================================================
 

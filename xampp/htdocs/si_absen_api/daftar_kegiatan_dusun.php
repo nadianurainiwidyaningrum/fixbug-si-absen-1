@@ -1,145 +1,199 @@
 
 <?php
 
-header('Content-Type: application/json; charset=utf-8');
-date_default_timezone_set('Asia/Jakarta');
+// =====================================================
+// SI ABSEN - DAFTAR KEGIATAN DUSUN
+// =====================================================
 
-mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+ob_start();
 
-function responseJson($success, $message, $data = null, $httpCode = 200)
-{
+date_default_timezone_set("Asia/Jakarta");
+
+ini_set("display_errors", "0");
+ini_set("log_errors", "1");
+error_reporting(E_ALL);
+
+header("Content-Type: application/json; charset=UTF-8");
+
+// =====================================================
+// RESPONSE JSON
+// =====================================================
+
+function jsonResponse(
+    bool $success,
+    string $message,
+    array $data = [],
+    int $httpCode = 200
+): void {
+    if (ob_get_length()) {
+        ob_clean();
+    }
+
     http_response_code($httpCode);
 
     echo json_encode([
         "success" => $success,
         "message" => $message,
         "data" => $data
-    ], JSON_UNESCAPED_UNICODE);
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
     exit;
 }
 
-function getConnection()
+// =====================================================
+// HEADER TOKEN
+// =====================================================
+
+function getAuthorizationHeader(): string
 {
-    $conn = new mysqli(
-        "localhost",
-        "root",
-        "",
-        "si_absen"
+    if (function_exists("getallheaders")) {
+        $headers = getallheaders();
+
+        foreach ($headers as $key => $value) {
+            if (strtolower($key) === "authorization") {
+                return trim($value);
+            }
+        }
+    }
+
+    return trim($_SERVER["HTTP_AUTHORIZATION"] ?? "");
+}
+
+// =====================================================
+// METHOD REQUEST
+// =====================================================
+
+if ($_SERVER["REQUEST_METHOD"] !== "GET") {
+    jsonResponse(
+        false,
+        "Metode request tidak diizinkan.",
+        [],
+        405
     );
-
-    $conn->set_charset("utf8mb4");
-
-    return $conn;
 }
 
-function getAuthenticatedUser($conn)
-{
-    $headers = getallheaders();
+// =====================================================
+// VALIDASI TOKEN
+// =====================================================
 
-    $authorization = $headers['Authorization']
-        ?? $headers['authorization']
-        ?? '';
+$authorization = getAuthorizationHeader();
 
-    if (!preg_match('/Bearer\s+(.+)/i', $authorization, $matches)) {
-        responseJson(
-            false,
-            "Token autentikasi tidak ditemukan.",
-            null,
-            401
-        );
-    }
-
-    $token = trim($matches[1]);
-
-    if ($token === '') {
-        responseJson(
-            false,
-            "Token autentikasi tidak valid.",
-            null,
-            401
-        );
-    }
-
-    $tokenHash = hash('sha256', $token);
-
-    $stmt = $conn->prepare("
-        SELECT
-            us.user_id,
-            r.nama_role
-        FROM user_sessions us
-        INNER JOIN users u ON u.id = us.user_id
-        LEFT JOIN roles r ON r.id = u.role_id
-        WHERE us.token_hash = ?
-          AND us.revoked_at IS NULL
-          AND us.expires_at > NOW()
-          AND u.status = 'aktif'
-        LIMIT 1
-    ");
-
-    $stmt->bind_param("s", $tokenHash);
-    $stmt->execute();
-
-    $result = $stmt->get_result();
-    $user = $result->fetch_assoc();
-
-    $stmt->close();
-
-    if (!$user) {
-        responseJson(
-            false,
-            "Sesi tidak ditemukan atau sudah kedaluwarsa. Silakan login kembali.",
-            null,
-            401
-        );
-    }
-
-    $update = $conn->prepare("
-        UPDATE user_sessions
-        SET last_activity_at = NOW()
-        WHERE token_hash = ?
-    ");
-
-    $update->bind_param("s", $tokenHash);
-    $update->execute();
-    $update->close();
-
-    return $user;
+if (!preg_match('/Bearer\s+(.+)/i', $authorization, $matches)) {
+    jsonResponse(
+        false,
+        "Token autentikasi tidak ditemukan.",
+        [],
+        401
+    );
 }
+
+$token = trim($matches[1]);
+
+if ($token === "") {
+    jsonResponse(
+        false,
+        "Token autentikasi tidak valid.",
+        [],
+        401
+    );
+}
+
+// =====================================================
+// KONEKSI DATABASE
+// =====================================================
 
 try {
+    require_once __DIR__ . "/config/database.php";
 
-    if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
-        responseJson(
+    $database = new Database();
+    $db = $database->getConnection();
+
+    if (!$db instanceof PDO) {
+        throw new RuntimeException("Koneksi database PDO tidak tersedia.");
+    }
+
+    // =================================================
+    // VALIDASI SESSION
+    // =================================================
+
+    $tokenHash = hash("sha256", $token);
+
+    $querySession = "
+        SELECT
+            us.user_id,
+            u.role_id,
+            u.status
+        FROM user_sessions us
+        INNER JOIN users u ON u.id = us.user_id
+        WHERE us.token_hash = :token_hash
+          AND us.revoked_at IS NULL
+          AND us.expires_at > NOW()
+        LIMIT 1
+    ";
+
+    $stmtSession = $db->prepare($querySession);
+
+    $stmtSession->execute([
+        ":token_hash" => $tokenHash
+    ]);
+
+    $session = $stmtSession->fetch(PDO::FETCH_ASSOC);
+
+    if (!$session) {
+        jsonResponse(
             false,
-            "Metode request tidak diizinkan.",
-            null,
-            405
+            "Sesi login tidak valid atau telah berakhir.",
+            [],
+            401
         );
     }
 
-    $conn = getConnection();
+    // =================================================
+    // VALIDASI ROLE DUKUH
+    // =================================================
 
-    // Validasi token akun yang sedang login
-    $user = getAuthenticatedUser($conn);
-
-    $userId = (int) $user['user_id'];
-
-    // Pastikan hanya akun Dukuh yang dapat mengakses endpoint ini
-    if (strtolower(trim($user['nama_role'] ?? '')) !== 'dukuh') {
-        responseJson(
+    if ((int)$session["role_id"] !== 3) {
+        jsonResponse(
             false,
-            "Akses ditolak. Endpoint ini khusus untuk akun Dukuh.",
-            null,
+            "Akses hanya diberikan kepada akun Dukuh.",
+            [],
             403
         );
     }
 
-    // Ambil daftar kegiatan milik Dukuh yang sedang login
-    $stmt = $conn->prepare("
+    if (
+        isset($session["status"]) &&
+        strtolower((string)$session["status"]) !== "aktif"
+    ) {
+        jsonResponse(
+            false,
+            "Akun Dukuh tidak aktif.",
+            [],
+            403
+        );
+    }
+
+    // =================================================
+    // UPDATE AKTIVITAS SESSION
+    // =================================================
+
+    $updateSession = $db->prepare("
+        UPDATE user_sessions
+        SET last_activity_at = NOW()
+        WHERE token_hash = :token_hash
+    ");
+
+    $updateSession->execute([
+        ":token_hash" => $tokenHash
+    ]);
+
+    // =================================================
+    // AMBIL DAFTAR KEGIATAN DUSUN
+    // =================================================
+
+    $query = "
         SELECT
             id,
-            user_id,
             nama_kegiatan,
             tanggal_kegiatan,
             lokasi,
@@ -149,55 +203,81 @@ try {
             foto_path,
             status
         FROM kegiatan_dusun
-        WHERE user_id = ?
-        ORDER BY tanggal_kegiatan DESC, created_at DESC, id DESC
-    ");
+        WHERE user_id = :user_id
+        ORDER BY tanggal_kegiatan DESC, id DESC
+    ";
 
-    $stmt->bind_param("i", $userId);
-    $stmt->execute();
+    $stmt = $db->prepare($query);
 
-    $result = $stmt->get_result();
+    $stmt->execute([
+        ":user_id" => (int)$session["user_id"]
+    ]);
+
+    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    // =================================================
+    // FORMAT DATA UNTUK ANDROID
+    // =================================================
 
     $daftarKegiatan = [];
 
-    while ($row = $result->fetch_assoc()) {
-
+    foreach ($rows as $row) {
         $daftarKegiatan[] = [
-            "id" => (int) $row['id'],
-            "user_id" => (int) $row['user_id'],
-            "nama_kegiatan" => $row['nama_kegiatan'],
-            "tanggal_kegiatan" => $row['tanggal_kegiatan'],
-            "lokasi" => $row['lokasi'],
-            "latitude" => $row['latitude'] !== null
-                ? (float) $row['latitude']
+            "id" => (int)$row["id"],
+            "nama_kegiatan" => $row["nama_kegiatan"],
+            "tanggal_kegiatan" => $row["tanggal_kegiatan"],
+            "lokasi" => $row["lokasi"],
+            "latitude" => $row["latitude"] !== null
+                ? (float)$row["latitude"]
                 : null,
-            "longitude" => $row['longitude'] !== null
-                ? (float) $row['longitude']
+            "longitude" => $row["longitude"] !== null
+                ? (float)$row["longitude"]
                 : null,
-            "deskripsi" => $row['deskripsi'],
-            "foto_path" => $row['foto_path'],
-            "status" => $row['status']
+            "deskripsi" => $row["deskripsi"] ?? "",
+            "foto_path" => $row["foto_path"] ?? "",
+            "status" => $row["status"] ?? ""
         ];
     }
 
-    $stmt->close();
-    $conn->close();
+    // =================================================
+    // RESPONSE SUKSES
+    // =================================================
 
-    responseJson(
+    jsonResponse(
         true,
-        "Daftar kegiatan dusun berhasil diambil.",
+        count($daftarKegiatan) > 0
+            ? "Daftar kegiatan dusun berhasil diambil."
+            : "Belum ada kegiatan dusun.",
         [
-            "kegiatan" => $daftarKegiatan
-        ]
+            "kegiatan" => $daftarKegiatan,
+            "jumlah" => count($daftarKegiatan)
+        ],
+        200
+    );
+
+} catch (PDOException $e) {
+
+    error_log(
+        "Daftar Kegiatan Dusun PDO Error: " . $e->getMessage()
+    );
+
+    jsonResponse(
+        false,
+        "Terjadi kesalahan saat mengambil data kegiatan dusun.",
+        [],
+        500
     );
 
 } catch (Throwable $e) {
 
-    responseJson(
+    error_log(
+        "Daftar Kegiatan Dusun Error: " . $e->getMessage()
+    );
+
+    jsonResponse(
         false,
-        "Terjadi kesalahan saat mengambil daftar kegiatan dusun: "
-            . $e->getMessage(),
-        null,
+        "Terjadi kesalahan pada server.",
+        [],
         500
     );
 }

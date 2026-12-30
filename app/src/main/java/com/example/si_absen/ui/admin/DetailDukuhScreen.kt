@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Work
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -38,6 +39,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
@@ -46,10 +48,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -59,15 +61,10 @@ import com.example.si_absen.ui.data.ApiService
 import com.example.si_absen.ui.data.DetailDukuhApi
 import com.example.si_absen.ui.data.DetailDukuhResponse
 import com.example.si_absen.ui.data.RiwayatAbsensiDukuhApi
-
-private val PrimaryBlue = Color(0xFF1565C0)
-private val SecondaryBlue = Color(0xFF1976D2)
-private val BackgroundLight = Color(0xFFF5F7FA)
-private val TextPrimary = Color(0xFF1F2937)
-private val TextSecondary = Color(0xFF64748B)
-private val SuccessGreen = Color(0xFF2E7D32)
-private val ErrorRed = Color(0xFFD32F2F)
-private val WarningOrange = Color(0xFFF57C00)
+import com.example.si_absen.ui.theme.ErrorColor
+import com.example.si_absen.ui.theme.SuccessColor
+import com.example.si_absen.ui.theme.WarningColor
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,6 +73,7 @@ fun DetailDukuhScreen(
     id: Int
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     var detail by remember {
         mutableStateOf<DetailDukuhResponse?>(null)
@@ -93,13 +91,31 @@ fun DetailDukuhScreen(
         mutableIntStateOf(0)
     }
 
+    var tampilDialogNonaktifkan by remember {
+        mutableStateOf(false)
+    }
+
+    var sedangNonaktifkan by remember {
+        mutableStateOf(false)
+    }
+
+    var tampilDialogHasil by remember {
+        mutableStateOf(false)
+    }
+
+    var pesanHasil by remember {
+        mutableStateOf("")
+    }
+
+    var berhasilNonaktifkan by remember {
+        mutableStateOf(false)
+    }
+
     LaunchedEffect(id, refreshKey) {
         isLoading = true
         errorMessage = null
 
         try {
-            // Pemanggilan API yang benar:
-            // getDetailDukuh berada di dalam object ApiService.
             detail = ApiService.getDetailDukuh(
                 context = context,
                 id = id
@@ -112,15 +128,140 @@ fun DetailDukuhScreen(
         }
     }
 
+    // Dialog konfirmasi penonaktifan akun
+    if (tampilDialogNonaktifkan) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!sedangNonaktifkan) {
+                    tampilDialogNonaktifkan = false
+                }
+            },
+            title = {
+                Text(
+                    text = "Nonaktifkan Akun Dukuh?",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    "Akun Dukuh ini tidak akan dapat digunakan untuk login " +
+                            "lagi. Seluruh sesi login akan dicabut, tetapi riwayat " +
+                            "absensi tetap tersimpan."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !sedangNonaktifkan,
+                    onClick = {
+                        coroutineScope.launch {
+                            sedangNonaktifkan = true
+
+                            try {
+                                val response = ApiService.nonaktifkanPengguna(
+                                    context = context,
+                                    userId = id.toString()
+                                )
+
+                                if (response.success) {
+                                    berhasilNonaktifkan = true
+                                    pesanHasil = response.message
+                                        ?: "Akun Dukuh berhasil dinonaktifkan."
+                                } else {
+                                    berhasilNonaktifkan = false
+                                    pesanHasil = response.message
+                                        ?: "Akun Dukuh gagal dinonaktifkan."
+                                }
+                            } catch (e: Exception) {
+                                berhasilNonaktifkan = false
+                                pesanHasil = e.message
+                                    ?: "Terjadi kesalahan saat menonaktifkan akun."
+                            } finally {
+                                sedangNonaktifkan = false
+                                tampilDialogNonaktifkan = false
+                                tampilDialogHasil = true
+                            }
+                        }
+                    }
+                ) {
+                    if (sedangNonaktifkan) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text(
+                            text = "Ya, Nonaktifkan",
+                            color = ErrorColor
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !sedangNonaktifkan,
+                    onClick = {
+                        tampilDialogNonaktifkan = false
+                    }
+                ) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
+    // Dialog hasil proses penonaktifan
+    if (tampilDialogHasil) {
+        AlertDialog(
+            onDismissRequest = {
+                tampilDialogHasil = false
+
+                if (berhasilNonaktifkan) {
+                    navController.popBackStack()
+                }
+            },
+            title = {
+                Text(
+                    text = if (berhasilNonaktifkan) {
+                        "Berhasil"
+                    } else {
+                        "Gagal"
+                    },
+                    fontWeight = FontWeight.Bold,
+                    color = if (berhasilNonaktifkan) {
+                        SuccessColor
+                    } else {
+                        ErrorColor
+                    }
+                )
+            },
+            text = {
+                Text(pesanHasil)
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        tampilDialogHasil = false
+
+                        if (berhasilNonaktifkan) {
+                            navController.popBackStack()
+                        }
+                    }
+                ) {
+                    Text("OK")
+                }
+            }
+        )
+    }
+
     Scaffold(
-        containerColor = BackgroundLight,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
                     Text(
                         text = "Detail Dukuh",
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 },
                 navigationIcon = {
@@ -132,7 +273,7 @@ fun DetailDukuhScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Kembali",
-                            tint = TextPrimary
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 },
@@ -145,7 +286,7 @@ fun DetailDukuhScreen(
                         Icon(
                             imageVector = Icons.Default.Refresh,
                             contentDescription = "Muat ulang",
-                            tint = PrimaryBlue
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -168,12 +309,12 @@ fun DetailDukuhScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         CircularProgressIndicator(
-                            color = PrimaryBlue
+                            color = MaterialTheme.colorScheme.primary
                         )
 
                         Text(
                             text = "Memuat detail Dukuh...",
-                            color = TextSecondary
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -195,12 +336,12 @@ fun DetailDukuhScreen(
                             text = "Gagal Memuat Data",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = ErrorRed
+                            color = ErrorColor
                         )
 
                         Text(
                             text = errorMessage ?: "Terjadi kesalahan.",
-                            color = TextSecondary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
 
@@ -209,7 +350,7 @@ fun DetailDukuhScreen(
                                 refreshKey++
                             },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = PrimaryBlue
+                                containerColor = MaterialTheme.colorScheme.primary
                             )
                         ) {
                             Icon(
@@ -231,6 +372,9 @@ fun DetailDukuhScreen(
                     riwayat = loadedDetail.riwayat,
                     totalRiwayat = loadedDetail.totalRiwayat,
                     isRefreshing = isLoading,
+                    onNonaktifkan = {
+                        tampilDialogNonaktifkan = true
+                    },
                     modifier = Modifier.padding(innerPadding)
                 )
             }
@@ -244,7 +388,7 @@ fun DetailDukuhScreen(
                 ) {
                     Text(
                         text = "Data Dukuh tidak ditemukan.",
-                        color = TextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -258,12 +402,18 @@ private fun DetailDukuhContent(
     riwayat: List<RiwayatAbsensiDukuhApi>,
     totalRiwayat: Int,
     isRefreshing: Boolean,
+    onNonaktifkan: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val akunAktif = dukuh.status.equals(
+        "aktif",
+        ignoreCase = true
+    )
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(BackgroundLight)
+            .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -274,7 +424,7 @@ private fun DetailDukuhContent(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = Color.White
+                    containerColor = MaterialTheme.colorScheme.surface
                 ),
                 elevation = CardDefaults.cardElevation(
                     defaultElevation = 2.dp
@@ -290,7 +440,7 @@ private fun DetailDukuhContent(
                         modifier = Modifier
                             .size(76.dp)
                             .background(
-                                color = PrimaryBlue.copy(alpha = 0.10f),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
                                 shape = CircleShape
                             ),
                         contentAlignment = Alignment.Center
@@ -298,7 +448,7 @@ private fun DetailDukuhContent(
                         Icon(
                             imageVector = Icons.Default.Person,
                             contentDescription = null,
-                            tint = PrimaryBlue,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(42.dp)
                         )
                     }
@@ -311,7 +461,7 @@ private fun DetailDukuhContent(
                         },
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary,
+                        color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center
                     )
 
@@ -322,7 +472,7 @@ private fun DetailDukuhContent(
                             "Dukuh"
                         },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -337,7 +487,7 @@ private fun DetailDukuhContent(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = Color.White
+                    containerColor = MaterialTheme.colorScheme.surface
                 ),
                 elevation = CardDefaults.cardElevation(
                     defaultElevation = 2.dp
@@ -352,7 +502,7 @@ private fun DetailDukuhContent(
                         text = "Informasi Dukuh",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     Spacer(modifier = Modifier.height(16.dp))
@@ -365,7 +515,7 @@ private fun DetailDukuhContent(
 
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 12.dp),
-                        color = BackgroundLight
+                        color = MaterialTheme.colorScheme.background
                     )
 
                     DetailInfoRow(
@@ -376,7 +526,7 @@ private fun DetailDukuhContent(
 
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 12.dp),
-                        color = BackgroundLight
+                        color = MaterialTheme.colorScheme.background
                     )
 
                     DetailInfoRow(
@@ -387,7 +537,7 @@ private fun DetailDukuhContent(
 
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 12.dp),
-                        color = BackgroundLight
+                        color = MaterialTheme.colorScheme.background
                     )
 
                     DetailInfoRow(
@@ -398,7 +548,7 @@ private fun DetailDukuhContent(
 
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 12.dp),
-                        color = BackgroundLight
+                        color = MaterialTheme.colorScheme.background
                     )
 
                     DetailInfoRow(
@@ -409,7 +559,7 @@ private fun DetailDukuhContent(
 
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 12.dp),
-                        color = BackgroundLight
+                        color = MaterialTheme.colorScheme.background
                     )
 
                     DetailInfoRow(
@@ -430,7 +580,7 @@ private fun DetailDukuhContent(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = Color.White
+                        containerColor = MaterialTheme.colorScheme.surface
                     )
                 ) {
                     Column(
@@ -441,7 +591,7 @@ private fun DetailDukuhContent(
                         Icon(
                             imageVector = Icons.Default.History,
                             contentDescription = null,
-                            tint = PrimaryBlue
+                            tint = MaterialTheme.colorScheme.primary
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
@@ -450,13 +600,13 @@ private fun DetailDukuhContent(
                             text = totalRiwayat.toString(),
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
-                            color = TextPrimary
+                            color = MaterialTheme.colorScheme.onSurface
                         )
 
                         Text(
                             text = "Total Riwayat Absensi",
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -472,7 +622,7 @@ private fun DetailDukuhContent(
                     text = "Riwayat Absensi",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = TextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Spacer(modifier = Modifier.weight(1f))
@@ -481,7 +631,7 @@ private fun DetailDukuhContent(
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
                         strokeWidth = 2.dp,
-                        color = PrimaryBlue
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
@@ -493,7 +643,7 @@ private fun DetailDukuhContent(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = Color.White
+                        containerColor = MaterialTheme.colorScheme.surface
                     )
                 ) {
                     Box(
@@ -504,7 +654,7 @@ private fun DetailDukuhContent(
                     ) {
                         Text(
                             text = "Belum ada riwayat absensi.",
-                            color = TextSecondary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
                     }
@@ -524,29 +674,33 @@ private fun DetailDukuhContent(
         item {
             Spacer(modifier = Modifier.height(4.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("Edit Data")
-                }
-
+            if (akunAktif) {
                 Button(
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier.weight(1f),
+                    onClick = onNonaktifkan,
+                    modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = ErrorRed
+                        containerColor = ErrorColor
                     )
                 ) {
-                    Text("Nonaktifkan")
+                    Text(
+                        text = "Nonaktifkan Akun Dukuh",
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            } else {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = "Akun Dukuh ini sudah nonaktif.",
+                        modifier = Modifier.padding(16.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
             }
 
@@ -565,9 +719,9 @@ private fun StatusDukuhBadge(
     )
 
     val warna = if (aktif) {
-        SuccessGreen
+        SuccessColor
     } else {
-        ErrorRed
+        ErrorColor
     }
 
     Surface(
@@ -602,7 +756,7 @@ private fun DetailInfoRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = PrimaryBlue,
+            tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier
                 .size(21.dp)
                 .padding(top = 2.dp)
@@ -616,7 +770,7 @@ private fun DetailInfoRow(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(modifier = Modifier.height(3.dp))
@@ -627,7 +781,7 @@ private fun DetailInfoRow(
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                color = TextPrimary
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
     }
@@ -641,7 +795,7 @@ private fun RiwayatAbsensiCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color.White
+            containerColor = MaterialTheme.colorScheme.surface
         ),
         elevation = CardDefaults.cardElevation(
             defaultElevation = 1.dp
@@ -666,7 +820,7 @@ private fun RiwayatAbsensiCard(
                             },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     Spacer(modifier = Modifier.height(4.dp))
@@ -674,7 +828,7 @@ private fun RiwayatAbsensiCard(
                     Text(
                         text = riwayat.tanggal,
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
@@ -685,7 +839,7 @@ private fun RiwayatAbsensiCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            HorizontalDivider(color = BackgroundLight)
+            HorizontalDivider(color = MaterialTheme.colorScheme.background)
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -733,9 +887,9 @@ private fun StatusVerifikasiBadge(
     status: String
 ) {
     val warna = when (status.lowercase()) {
-        "disetujui", "terverifikasi", "valid" -> SuccessGreen
-        "ditolak" -> ErrorRed
-        else -> WarningOrange
+        "disetujui", "terverifikasi", "valid" -> SuccessColor
+        "ditolak" -> ErrorColor
+        else -> WarningColor
     }
 
     Surface(

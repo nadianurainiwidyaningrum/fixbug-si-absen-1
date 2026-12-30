@@ -1,8 +1,19 @@
 
 <?php
 
-header("Content-Type: application/json; charset=UTF-8");
+// =====================================================
+// SI ABSEN - MANAJEMEN PENGUMUMAN ADMIN
+// =====================================================
+
+ob_start();
+
 date_default_timezone_set("Asia/Jakarta");
+
+ini_set("display_errors", "0");
+ini_set("log_errors", "1");
+error_reporting(E_ALL);
+
+header("Content-Type: application/json; charset=UTF-8");
 
 require_once __DIR__ . "/config/database.php";
 
@@ -10,38 +21,137 @@ require_once __DIR__ . "/config/database.php";
 // RESPONSE JSON
 // =====================================================
 
-function response($success, $message, $data = null, $code = 200)
-{
+function response(
+    bool $success,
+    string $message,
+    $data = null,
+    int $code = 200
+): void {
+
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+
     http_response_code($code);
 
-    echo json_encode([
-        "success" => $success,
-        "message" => $message,
-        "data" => $data
-    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    echo json_encode(
+        [
+            "success" => $success,
+            "message" => $message,
+            "data" => $data
+        ],
+        JSON_UNESCAPED_UNICODE |
+        JSON_UNESCAPED_SLASHES |
+        JSON_INVALID_UTF8_SUBSTITUTE
+    );
 
     exit;
+}
+
+// =====================================================
+// DAFTAR PENGATURAN
+// =====================================================
+
+function ambilMasaSesi(PDO $pdo): int
+{
+    $masaSesi = 7;
+
+    $stmt = $pdo->prepare("
+        SELECT nilai
+        FROM pengaturan_sistem
+        WHERE kunci = :kunci
+        LIMIT 1
+    ");
+
+    $stmt->execute([
+        ":kunci" => "masa_sesi_tidak_aktif"
+    ]);
+
+    $nilai = $stmt->fetchColumn();
+
+    if (
+        $nilai !== false &&
+        is_numeric($nilai) &&
+        (int)$nilai >= 1 &&
+        (int)$nilai <= 365
+    ) {
+        $masaSesi = (int)$nilai;
+    }
+
+    return $masaSesi;
+}
+
+// =====================================================
+// MEMBACA TOKEN BEARER
+// =====================================================
+
+function getAuthorizationHeader(): string
+{
+    if (function_exists("getallheaders")) {
+
+        $headers = getallheaders();
+
+        foreach ($headers as $key => $value) {
+
+            if (
+                strtolower((string)$key) === "authorization"
+            ) {
+                return trim((string)$value);
+            }
+        }
+    }
+
+    return trim(
+        (string)(
+            $_SERVER["HTTP_AUTHORIZATION"]
+            ?? $_SERVER["REDIRECT_HTTP_AUTHORIZATION"]
+            ?? ""
+        )
+    );
 }
 
 // =====================================================
 // VALIDASI TANGGAL
 // =====================================================
 
-function validasiTanggal($tanggal, $namaField)
-{
+function validasiTanggal(
+    $tanggal,
+    string $namaField
+): ?string {
+
     if ($tanggal === null || $tanggal === "") {
         return null;
     }
 
     if (!is_string($tanggal)) {
-        response(false, "Format " . $namaField . " tidak valid.", null, 400);
+        response(
+            false,
+            "Format " . $namaField . " tidak valid.",
+            null,
+            400
+        );
     }
 
     $tanggal = trim($tanggal);
 
-    $format = DateTime::createFromFormat("Y-m-d H:i:s", $tanggal);
+    $format = DateTime::createFromFormat(
+        "!Y-m-d H:i:s",
+        $tanggal
+    );
 
-    if (!$format || $format->format("Y-m-d H:i:s") !== $tanggal) {
+    $errors = DateTime::getLastErrors();
+
+    if (
+        !$format ||
+        (
+            $errors !== false &&
+            (
+                $errors["warning_count"] > 0 ||
+                $errors["error_count"] > 0
+            )
+        ) ||
+        $format->format("Y-m-d H:i:s") !== $tanggal
+    ) {
         response(
             false,
             "Format " . $namaField . " harus YYYY-MM-DD HH:MM:SS.",
@@ -54,10 +164,37 @@ function validasiTanggal($tanggal, $namaField)
 }
 
 // =====================================================
+// VALIDASI ID
+// =====================================================
+
+function validasiId($id): int
+{
+    $hasil = filter_var(
+        $id,
+        FILTER_VALIDATE_INT
+    );
+
+    if (
+        $hasil === false ||
+        $hasil === null ||
+        $hasil <= 0
+    ) {
+        response(
+            false,
+            "ID pengumuman tidak valid.",
+            null,
+            400
+        );
+    }
+
+    return (int)$hasil;
+}
+
+// =====================================================
 // AMBIL DATA PENGUMUMAN
 // =====================================================
 
-function ambilPengumuman($pdo)
+function ambilPengumuman(PDO $pdo): array
 {
     $stmt = $pdo->query("
         SELECT
@@ -78,13 +215,53 @@ function ambilPengumuman($pdo)
 }
 
 // =====================================================
+// AMBIL SATU PENGUMUMAN
+// =====================================================
+
+function ambilPengumumanById(
+    PDO $pdo,
+    int $id
+): ?array {
+
+    $stmt = $pdo->prepare("
+        SELECT
+            id,
+            admin_id,
+            judul,
+            isi,
+            prioritas,
+            tanggal_mulai,
+            tanggal_selesai,
+            status,
+            created_at
+        FROM pengumuman
+        WHERE id = :id
+        LIMIT 1
+    ");
+
+    $stmt->execute([
+        ":id" => $id
+    ]);
+
+    $data = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    return $data ?: null;
+}
+
+// =====================================================
 // BUAT NOTIFIKASI GLOBAL
 // =====================================================
 
-function buatNotifikasiPengumuman($pdo, $judul, $isi)
-{
-    // Kolom notifikasi.judul maksimal 150 karakter.
-    $judulNotifikasi = mb_substr($judul, 0, 150, "UTF-8");
+function buatNotifikasiPengumuman(
+    PDO $pdo,
+    string $judul,
+    string $isi
+): void {
+
+    // Batas judul notifikasi 150 karakter.
+    $judulNotifikasi = function_exists("mb_substr")
+        ? mb_substr($judul, 0, 150, "UTF-8")
+        : substr($judul, 0, 150);
 
     $stmt = $pdo->prepare("
         INSERT INTO notifikasi (
@@ -111,89 +288,152 @@ function buatNotifikasiPengumuman($pdo, $judul, $isi)
 }
 
 // =====================================================
-// VALIDASI ID
+// VALIDASI PRIORITAS
 // =====================================================
 
-function validasiId($id)
+function validasiPrioritas(string $prioritas): bool
 {
-    if (
-        $id === null
-        || !filter_var($id, FILTER_VALIDATE_INT)
-        || (int) $id <= 0
-    ) {
-        response(false, "ID pengumuman tidak valid.", null, 400);
-    }
+    return in_array(
+        $prioritas,
+        [
+            "normal",
+            "penting",
+            "sangat_penting"
+        ],
+        true
+    );
+}
 
-    return (int) $id;
+// =====================================================
+// VALIDASI STATUS
+// =====================================================
+
+function validasiStatus(string $status): bool
+{
+    return in_array(
+        $status,
+        ["aktif", "nonaktif"],
+        true
+    );
 }
 
 // =====================================================
 // PROGRAM UTAMA
 // =====================================================
 
+$pdo = null;
+
 try {
 
     // =================================================
-    // KONEKSI DATABASE
+    // 1. VALIDASI METHOD
+    // =================================================
+
+    $method = strtoupper(
+        $_SERVER["REQUEST_METHOD"] ?? "GET"
+    );
+
+    if (!in_array($method, ["GET", "POST"], true)) {
+
+        header("Allow: GET, POST");
+
+        response(
+            false,
+            "Metode request tidak diizinkan.",
+            null,
+            405
+        );
+    }
+
+    // =================================================
+    // 2. KONEKSI DATABASE
     // =================================================
 
     $database = new Database();
+
     $pdo = $database->getConnection();
 
-    if (!$pdo) {
-        response(false, "Koneksi database gagal.", null, 500);
-    }
+    $pdo->setAttribute(
+        PDO::ATTR_EMULATE_PREPARES,
+        false
+    );
 
     // =================================================
-    // VALIDASI METODE REQUEST
+    // 3. AMBIL PENGATURAN MASA SESI
     // =================================================
 
-    $method = strtoupper($_SERVER["REQUEST_METHOD"] ?? "GET");
+    $masaSesi = ambilMasaSesi($pdo);
 
-    if (!in_array($method, ["GET", "POST"], true)) {
-        header("Allow: GET, POST");
-        response(false, "Metode request tidak diizinkan.", null, 405);
-    }
+    $now = date("Y-m-d H:i:s");
+
+    $batasAktivitas = date(
+        "Y-m-d H:i:s",
+        strtotime("-{$masaSesi} days")
+    );
+
+    $masaBerlakuBaru = date(
+        "Y-m-d H:i:s",
+        strtotime("+{$masaSesi} days")
+    );
 
     // =================================================
-    // VALIDASI TOKEN BEARER
+    // 4. VALIDASI TOKEN
     // =================================================
 
-    $headers = function_exists("getallheaders")
-        ? getallheaders()
-        : [];
+    $authorization = getAuthorizationHeader();
 
-    $authorization = $headers["Authorization"]
-        ?? $headers["authorization"]
-        ?? $_SERVER["HTTP_AUTHORIZATION"]
-        ?? "";
-
-    if (!preg_match('/Bearer\s+(.+)/i', $authorization, $matches)) {
-        response(false, "Token tidak ditemukan.", null, 401);
+    if (
+        !preg_match(
+            '/^Bearer\s+(\S+)$/i',
+            $authorization,
+            $matches
+        )
+    ) {
+        response(
+            false,
+            "Token tidak ditemukan. Silakan login kembali.",
+            null,
+            401
+        );
     }
 
     $token = trim($matches[1]);
+
+    if ($token === "") {
+        response(
+            false,
+            "Token tidak valid.",
+            null,
+            401
+        );
+    }
+
     $tokenHash = hash("sha256", $token);
 
     // =================================================
-    // VALIDASI SESI ADMIN
+    // 5. VALIDASI SESI ADMIN
     // =================================================
 
     $stmt = $pdo->prepare("
         SELECT
             us.id AS session_id,
-            us.user_id,
-            u.role_id
+            us.user_id
         FROM user_sessions us
-        JOIN users u ON u.id = us.user_id
+        INNER JOIN users u
+            ON u.id = us.user_id
         WHERE us.token_hash = :token_hash
           AND us.revoked_at IS NULL
-          AND us.expires_at > NOW()
+          AND us.expires_at > :now
+          AND us.last_activity_at > :batas_aktivitas
+          AND u.status = 'aktif'
+          AND u.role_id = 1
         LIMIT 1
     ");
 
     $stmt->execute([
-        ":token_hash" => $tokenHash
+        ":token_hash" => $tokenHash,
+        ":now" => $now,
+        ":batas_aktivitas" => $batasAktivitas
     ]);
 
     $session = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -201,34 +441,41 @@ try {
     if (!$session) {
         response(
             false,
-            "Sesi tidak valid atau sudah berakhir.",
+            "Sesi Admin tidak valid atau sudah berakhir.",
             null,
             401
         );
     }
 
-    if ((int) $session["role_id"] !== 1) {
-        response(false, "Akses hanya untuk Admin.", null, 403);
-    }
-
-    $adminId = (int) $session["user_id"];
+    $adminId = (int)$session["user_id"];
 
     // =================================================
-    // PERBARUI AKTIVITAS SESI
+    // 6. PERBARUI AKTIVITAS SESI ADMIN
     // =================================================
 
     $updateSession = $pdo->prepare("
         UPDATE user_sessions
-        SET last_activity_at = NOW()
-        WHERE id = :id
+        SET
+            last_activity_at = :last_activity_at,
+            expires_at = :expires_at
+        WHERE id = :session_id
+          AND token_hash = :token_hash
+          AND revoked_at IS NULL
+          AND expires_at > :now
+          AND last_activity_at > :batas_aktivitas
     ");
 
     $updateSession->execute([
-        ":id" => $session["session_id"]
+        ":last_activity_at" => $now,
+        ":expires_at" => $masaBerlakuBaru,
+        ":session_id" => (int)$session["session_id"],
+        ":token_hash" => $tokenHash,
+        ":now" => $now,
+        ":batas_aktivitas" => $batasAktivitas
     ]);
 
     // =================================================
-    // REQUEST GET
+    // 7. REQUEST GET
     // =================================================
 
     if ($method === "GET") {
@@ -246,61 +493,104 @@ try {
     }
 
     // =================================================
-    // BACA INPUT JSON
+    // 8. BACA INPUT JSON
     // =================================================
 
     $rawInput = file_get_contents("php://input");
+
     $input = json_decode($rawInput, true);
 
     if (!is_array($input)) {
-        response(false, "Format JSON tidak valid.", null, 400);
+        response(
+            false,
+            "Format JSON tidak valid.",
+            null,
+            400
+        );
     }
 
-    $aksi = strtolower(trim((string) ($input["aksi"] ?? "")));
+    $aksi = strtolower(
+        trim((string)($input["aksi"] ?? ""))
+    );
 
     if ($aksi === "") {
-        response(false, "Aksi pengumuman belum ditentukan.", null, 400);
+        response(
+            false,
+            "Aksi pengumuman belum ditentukan.",
+            null,
+            400
+        );
     }
 
     // =================================================
-    // TAMBAH PENGUMUMAN
+    // 9. TAMBAH PENGUMUMAN
     // =================================================
 
     if ($aksi === "tambah") {
 
-        $judul = trim((string) ($input["judul"] ?? ""));
-        $isi = trim((string) ($input["isi"] ?? ""));
+        $judul = trim(
+            (string)($input["judul"] ?? "")
+        );
+
+        $isi = trim(
+            (string)($input["isi"] ?? "")
+        );
 
         $prioritas = strtolower(
-            trim((string) ($input["prioritas"] ?? "normal"))
+            trim((string)($input["prioritas"] ?? "normal"))
         );
 
         $status = strtolower(
-            trim((string) ($input["status"] ?? "aktif"))
+            trim((string)($input["status"] ?? "aktif"))
         );
 
         if ($judul === "") {
-            response(false, "Judul pengumuman wajib diisi.", null, 400);
+            response(
+                false,
+                "Judul pengumuman wajib diisi.",
+                null,
+                400
+            );
         }
 
-        if (mb_strlen($judul, "UTF-8") > 180) {
-            response(false, "Judul maksimal 180 karakter.", null, 400);
+        $panjangJudul = function_exists("mb_strlen")
+            ? mb_strlen($judul, "UTF-8")
+            : strlen($judul);
+
+        if ($panjangJudul > 180) {
+            response(
+                false,
+                "Judul maksimal 180 karakter.",
+                null,
+                400
+            );
         }
 
         if ($isi === "") {
-            response(false, "Isi pengumuman wajib diisi.", null, 400);
+            response(
+                false,
+                "Isi pengumuman wajib diisi.",
+                null,
+                400
+            );
         }
 
-        if (!in_array(
-            $prioritas,
-            ["normal", "penting", "sangat_penting"],
-            true
-        )) {
-            response(false, "Prioritas pengumuman tidak valid.", null, 400);
+        if (!validasiPrioritas($prioritas)) {
+            response(
+                false,
+                "Prioritas pengumuman tidak valid.",
+                null,
+                400
+            );
         }
 
-        if (!in_array($status, ["aktif", "nonaktif"], true)) {
-            response(false, "Status pengumuman tidak valid.", null, 400);
+        if (!validasiStatus($status)) {
+            response(
+                false,
+                "Status pengumuman tidak valid.",
+                null,
+                400
+            );
         }
 
         $tanggalMulai = validasiTanggal(
@@ -314,9 +604,9 @@ try {
         );
 
         if (
-            $tanggalMulai !== null
-            && $tanggalSelesai !== null
-            && strtotime($tanggalSelesai) < strtotime($tanggalMulai)
+            $tanggalMulai !== null &&
+            $tanggalSelesai !== null &&
+            strtotime($tanggalSelesai) < strtotime($tanggalMulai)
         ) {
             response(
                 false,
@@ -326,7 +616,10 @@ try {
             );
         }
 
-        // Simpan pengumuman dan notifikasi dalam satu transaksi.
+        // ---------------------------------------------
+        // TRANSAKSI TAMBAH PENGUMUMAN
+        // ---------------------------------------------
+
         $pdo->beginTransaction();
 
         $stmt = $pdo->prepare("
@@ -359,33 +652,31 @@ try {
             ":status" => $status
         ]);
 
-        $idBaru = (int) $pdo->lastInsertId();
+        $idBaru = (int)$pdo->lastInsertId();
 
-        // Notifikasi dibuat hanya jika pengumuman aktif.
+        // Notifikasi hanya dibuat untuk pengumuman aktif.
         if ($status === "aktif") {
-            buatNotifikasiPengumuman($pdo, $judul, $isi);
+            buatNotifikasiPengumuman(
+                $pdo,
+                $judul,
+                $isi
+            );
         }
 
         $pdo->commit();
 
-        $stmt = $pdo->prepare("
-            SELECT *
-            FROM pengumuman
-            WHERE id = :id
-            LIMIT 1
-        ");
-
-        $stmt->execute([
-            ":id" => $idBaru
-        ]);
+        $dataPengumuman = ambilPengumumanById(
+            $pdo,
+            $idBaru
+        );
 
         response(
             true,
             $status === "aktif"
-                ? "Pengumuman berhasil ditambahkan dan notifikasi berhasil dibuat."
+                ? "Pengumuman berhasil ditambahkan dan notifikasi dibuat."
                 : "Pengumuman berhasil ditambahkan.",
             [
-                "pengumuman" => $stmt->fetch(PDO::FETCH_ASSOC),
+                "pengumuman" => $dataPengumuman,
                 "notifikasi_dibuat" => ($status === "aktif")
             ],
             201
@@ -393,46 +684,78 @@ try {
     }
 
     // =================================================
-    // EDIT PENGUMUMAN
+    // 10. EDIT PENGUMUMAN
     // =================================================
 
     if ($aksi === "edit") {
 
-        $id = validasiId($input["id"] ?? null);
+        $id = validasiId(
+            $input["id"] ?? null
+        );
 
-        $judul = trim((string) ($input["judul"] ?? ""));
-        $isi = trim((string) ($input["isi"] ?? ""));
+        $judul = trim(
+            (string)($input["judul"] ?? "")
+        );
+
+        $isi = trim(
+            (string)($input["isi"] ?? "")
+        );
 
         $prioritas = strtolower(
-            trim((string) ($input["prioritas"] ?? "normal"))
+            trim((string)($input["prioritas"] ?? "normal"))
         );
 
         $status = strtolower(
-            trim((string) ($input["status"] ?? "aktif"))
+            trim((string)($input["status"] ?? "aktif"))
         );
 
         if ($judul === "") {
-            response(false, "Judul pengumuman wajib diisi.", null, 400);
+            response(
+                false,
+                "Judul pengumuman wajib diisi.",
+                null,
+                400
+            );
         }
 
-        if (mb_strlen($judul, "UTF-8") > 180) {
-            response(false, "Judul maksimal 180 karakter.", null, 400);
+        $panjangJudul = function_exists("mb_strlen")
+            ? mb_strlen($judul, "UTF-8")
+            : strlen($judul);
+
+        if ($panjangJudul > 180) {
+            response(
+                false,
+                "Judul maksimal 180 karakter.",
+                null,
+                400
+            );
         }
 
         if ($isi === "") {
-            response(false, "Isi pengumuman wajib diisi.", null, 400);
+            response(
+                false,
+                "Isi pengumuman wajib diisi.",
+                null,
+                400
+            );
         }
 
-        if (!in_array(
-            $prioritas,
-            ["normal", "penting", "sangat_penting"],
-            true
-        )) {
-            response(false, "Prioritas pengumuman tidak valid.", null, 400);
+        if (!validasiPrioritas($prioritas)) {
+            response(
+                false,
+                "Prioritas pengumuman tidak valid.",
+                null,
+                400
+            );
         }
 
-        if (!in_array($status, ["aktif", "nonaktif"], true)) {
-            response(false, "Status pengumuman tidak valid.", null, 400);
+        if (!validasiStatus($status)) {
+            response(
+                false,
+                "Status pengumuman tidak valid.",
+                null,
+                400
+            );
         }
 
         $tanggalMulai = validasiTanggal(
@@ -446,9 +769,9 @@ try {
         );
 
         if (
-            $tanggalMulai !== null
-            && $tanggalSelesai !== null
-            && strtotime($tanggalSelesai) < strtotime($tanggalMulai)
+            $tanggalMulai !== null &&
+            $tanggalSelesai !== null &&
+            strtotime($tanggalSelesai) < strtotime($tanggalMulai)
         ) {
             response(
                 false,
@@ -458,17 +781,31 @@ try {
             );
         }
 
+        $pdo->beginTransaction();
+
+        // Kunci pengumuman selama proses edit.
         $stmt = $pdo->prepare("
             SELECT id
             FROM pengumuman
             WHERE id = :id
             LIMIT 1
+            FOR UPDATE
         ");
 
-        $stmt->execute([":id" => $id]);
+        $stmt->execute([
+            ":id" => $id
+        ]);
 
         if (!$stmt->fetch(PDO::FETCH_ASSOC)) {
-            response(false, "Pengumuman tidak ditemukan.", null, 404);
+
+            $pdo->rollBack();
+
+            response(
+                false,
+                "Pengumuman tidak ditemukan.",
+                null,
+                404
+            );
         }
 
         $stmt = $pdo->prepare("
@@ -493,43 +830,56 @@ try {
             ":id" => $id
         ]);
 
-        $stmt = $pdo->prepare("
-            SELECT *
-            FROM pengumuman
-            WHERE id = :id
-            LIMIT 1
-        ");
+        $pdo->commit();
 
-        $stmt->execute([":id" => $id]);
+        $dataPengumuman = ambilPengumumanById(
+            $pdo,
+            $id
+        );
 
         response(
             true,
             "Pengumuman berhasil diperbarui.",
             [
-                "pengumuman" => $stmt->fetch(PDO::FETCH_ASSOC)
+                "pengumuman" => $dataPengumuman
             ]
         );
     }
 
     // =================================================
-    // HAPUS PENGUMUMAN
+    // 11. HAPUS PENGUMUMAN
     // =================================================
 
     if ($aksi === "hapus") {
 
-        $id = validasiId($input["id"] ?? null);
+        $id = validasiId(
+            $input["id"] ?? null
+        );
+
+        $pdo->beginTransaction();
 
         $stmt = $pdo->prepare("
             SELECT id
             FROM pengumuman
             WHERE id = :id
             LIMIT 1
+            FOR UPDATE
         ");
 
-        $stmt->execute([":id" => $id]);
+        $stmt->execute([
+            ":id" => $id
+        ]);
 
         if (!$stmt->fetch(PDO::FETCH_ASSOC)) {
-            response(false, "Pengumuman tidak ditemukan.", null, 404);
+
+            $pdo->rollBack();
+
+            response(
+                false,
+                "Pengumuman tidak ditemukan.",
+                null,
+                404
+            );
         }
 
         $stmt = $pdo->prepare("
@@ -537,7 +887,11 @@ try {
             WHERE id = :id
         ");
 
-        $stmt->execute([":id" => $id]);
+        $stmt->execute([
+            ":id" => $id
+        ]);
+
+        $pdo->commit();
 
         response(
             true,
@@ -549,18 +903,20 @@ try {
     }
 
     // =================================================
-    // UBAH STATUS AKTIF / NONAKTIF
+    // 12. UBAH STATUS PENGUMUMAN
     // =================================================
 
     if ($aksi === "ubah_status") {
 
-        $id = validasiId($input["id"] ?? null);
-
-        $status = strtolower(
-            trim((string) ($input["status"] ?? ""))
+        $id = validasiId(
+            $input["id"] ?? null
         );
 
-        if (!in_array($status, ["aktif", "nonaktif"], true)) {
+        $status = strtolower(
+            trim((string)($input["status"] ?? ""))
+        );
+
+        if (!validasiStatus($status)) {
             response(
                 false,
                 "Status harus aktif atau nonaktif.",
@@ -569,17 +925,30 @@ try {
             );
         }
 
+        $pdo->beginTransaction();
+
         $stmt = $pdo->prepare("
             SELECT id
             FROM pengumuman
             WHERE id = :id
             LIMIT 1
+            FOR UPDATE
         ");
 
-        $stmt->execute([":id" => $id]);
+        $stmt->execute([
+            ":id" => $id
+        ]);
 
         if (!$stmt->fetch(PDO::FETCH_ASSOC)) {
-            response(false, "Pengumuman tidak ditemukan.", null, 404);
+
+            $pdo->rollBack();
+
+            response(
+                false,
+                "Pengumuman tidak ditemukan.",
+                null,
+                404
+            );
         }
 
         $stmt = $pdo->prepare("
@@ -593,6 +962,8 @@ try {
             ":id" => $id
         ]);
 
+        $pdo->commit();
+
         response(
             true,
             "Status pengumuman berhasil diperbarui.",
@@ -604,7 +975,7 @@ try {
     }
 
     // =================================================
-    // AKSI TIDAK DIKENAL
+    // 13. AKSI TIDAK DIKENAL
     // =================================================
 
     response(
@@ -616,26 +987,42 @@ try {
 
 } catch (PDOException $e) {
 
-    if (isset($pdo) && $pdo->inTransaction()) {
+    if (
+        $pdo instanceof PDO &&
+        $pdo->inTransaction()
+    ) {
         $pdo->rollBack();
     }
 
+    error_log(
+        "SI ABSEN PENGUMUMAN DATABASE ERROR: "
+        . $e->getMessage()
+    );
+
     response(
         false,
-        "Terjadi kesalahan database: " . $e->getMessage(),
+        "Terjadi kesalahan database saat memproses pengumuman.",
         null,
         500
     );
 
 } catch (Throwable $e) {
 
-    if (isset($pdo) && $pdo->inTransaction()) {
+    if (
+        $pdo instanceof PDO &&
+        $pdo->inTransaction()
+    ) {
         $pdo->rollBack();
     }
 
+    error_log(
+        "SI ABSEN PENGUMUMAN SERVER ERROR: "
+        . $e->getMessage()
+    );
+
     response(
         false,
-        "Terjadi kesalahan server: " . $e->getMessage(),
+        "Terjadi kesalahan pada server.",
         null,
         500
     );

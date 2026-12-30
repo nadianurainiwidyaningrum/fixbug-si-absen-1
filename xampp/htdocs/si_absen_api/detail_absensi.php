@@ -4,8 +4,16 @@
 header('Content-Type: application/json; charset=utf-8');
 date_default_timezone_set('Asia/Jakarta');
 
-function jsonResponse(bool $success, string $message, $data = null, int $httpCode = 200): void
-{
+// =====================================================
+// FUNGSI RESPONSE JSON
+// =====================================================
+
+function jsonResponse(
+    bool $success,
+    string $message,
+    $data = null,
+    int $httpCode = 200
+): void {
     http_response_code($httpCode);
 
     echo json_encode([
@@ -22,48 +30,108 @@ function jsonResponse(bool $success, string $message, $data = null, int $httpCod
 // =====================================================
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+    header('Allow: GET');
     jsonResponse(false, "Method tidak diizinkan.", null, 405);
 }
 
 // =====================================================
-// 2. KONEKSI DATABASE
+// 2. KONEKSI DATABASE TERPUSAT
 // =====================================================
 
-$host = "localhost";
-$dbname = "si_absen";
-$username = "root";
-$password = "";
+require_once __DIR__ . "/config/database.php";
 
 try {
-    $pdo = new PDO(
-        "mysql:host={$host};dbname={$dbname};charset=utf8mb4",
-        $username,
-        $password,
-        [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC
-        ]
-    );
-} catch (PDOException $e) {
+    $database = new Database();
+    $pdo = $database->getConnection();
+
+    $pdo->setAttribute(PDO::ATTR_EMULATE_PREPARES, false);
+
+} catch (Throwable $e) {
+
+    error_log("API detail absensi - Koneksi database: " . $e->getMessage());
+
     jsonResponse(false, "Koneksi database gagal.", null, 500);
 }
 
 // =====================================================
-// 3. VALIDASI TOKEN
+// 3. PENGATURAN MASA SESI
 // =====================================================
 
-$headers = function_exists('getallheaders') ? getallheaders() : [];
+try {
+    $inactiveDays = 7;
 
-$authorization = $headers['Authorization']
-    ?? $headers['authorization']
-    ?? '';
+    $settingStmt = $pdo->prepare("
+        SELECT nilai
+        FROM pengaturan_sistem
+        WHERE nama_pengaturan = :nama_pengaturan
+        LIMIT 1
+    ");
 
-if (!$authorization && isset($_SERVER['HTTP_AUTHORIZATION'])) {
+    $settingStmt->execute([
+        ':nama_pengaturan' => 'masa_sesi_tidak_aktif'
+    ]);
+
+    $settingValue = $settingStmt->fetchColumn();
+
+    if (
+        $settingValue !== false &&
+        is_numeric($settingValue) &&
+        (int)$settingValue >= 1 &&
+        (int)$settingValue <= 365
+    ) {
+        $inactiveDays = (int)$settingValue;
+    }
+
+} catch (PDOException $e) {
+
+    error_log("API detail absensi - Pengaturan sesi: " . $e->getMessage());
+
+    jsonResponse(false, "Gagal membaca pengaturan sesi.", null, 500);
+}
+
+$now = date('Y-m-d H:i:s');
+
+$inactiveLimit = date(
+    'Y-m-d H:i:s',
+    strtotime("-{$inactiveDays} days")
+);
+
+$newExpiresAt = date(
+    'Y-m-d H:i:s',
+    strtotime("+{$inactiveDays} days")
+);
+
+// =====================================================
+// 4. VALIDASI TOKEN
+// =====================================================
+
+$headers = function_exists('getallheaders')
+    ? getallheaders()
+    : [];
+
+$authorization = '';
+
+foreach ($headers as $key => $value) {
+    if (strtolower($key) === 'authorization') {
+        $authorization = $value;
+        break;
+    }
+}
+
+if (
+    $authorization === '' &&
+    isset($_SERVER['HTTP_AUTHORIZATION'])
+) {
     $authorization = $_SERVER['HTTP_AUTHORIZATION'];
 }
 
 if (!preg_match('/Bearer\s+(.+)/i', $authorization, $matches)) {
-    jsonResponse(false, "Token autentikasi tidak ditemukan.", null, 401);
+    jsonResponse(
+        false,
+        "Token autentikasi tidak ditemukan.",
+        null,
+        401
+    );
 }
 
 $token = trim($matches[1]);
@@ -75,27 +143,33 @@ if ($token === '') {
 $tokenHash = hash('sha256', $token);
 
 // =====================================================
-// 4. CEK SESSION
+// 5. VALIDASI SESSION
 // =====================================================
 
 try {
     $stmt = $pdo->prepare("
         SELECT
-            user_id,
-            token_hash
-        FROM user_sessions
-        WHERE token_hash = :token_hash
-          AND revoked_at IS NULL
-          AND expires_at > NOW()
-          AND last_activity_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
+            us.id AS session_id,
+            us.user_id,
+            us.last_activity_at,
+            us.expires_at
+        FROM user_sessions us
+        INNER JOIN users u ON u.id = us.user_id
+        WHERE us.token_hash = :token_hash
+          AND us.revoked_at IS NULL
+          AND us.expires_at > :now
+          AND us.last_activity_at > :inactive_limit
+          AND u.status = 'aktif'
         LIMIT 1
     ");
 
     $stmt->execute([
-        ':token_hash' => $tokenHash
+        ':token_hash' => $tokenHash,
+        ':now' => $now,
+        ':inactive_limit' => $inactiveLimit
     ]);
 
-    $session = $stmt->fetch();
+    $session = $stmt->fetch(PDO::FETCH_ASSOC);
 
     if (!$session) {
         jsonResponse(
@@ -106,14 +180,17 @@ try {
         );
     }
 
-    $userId = (int) $session['user_id'];
+    $userId = (int)$session['user_id'];
 
 } catch (PDOException $e) {
+
+    error_log("API detail absensi - Validasi sesi: " . $e->getMessage());
+
     jsonResponse(false, "Gagal memeriksa sesi pengguna.", null, 500);
 }
 
 // =====================================================
-// 5. AMBIL DATA PENGGUNA DAN ROLE
+// 6. AMBIL DATA PENGGUNA DAN ROLE
 // =====================================================
 
 try {
@@ -122,10 +199,12 @@ try {
             u.id,
             u.nik,
             u.nama_lengkap,
+            u.role_id,
             r.nama_role AS role
         FROM users u
         INNER JOIN roles r ON r.id = u.role_id
         WHERE u.id = :user_id
+          AND u.status = 'aktif'
         LIMIT 1
     ");
 
@@ -133,10 +212,15 @@ try {
         ':user_id' => $userId
     ]);
 
-    $user = $stmt->fetch();
+    $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
     if (!$user) {
-        jsonResponse(false, "Data pengguna tidak ditemukan.", null, 404);
+        jsonResponse(
+            false,
+            "Data pengguna tidak ditemukan.",
+            null,
+            404
+        );
     }
 
     $role = strtolower(trim($user['role']));
@@ -151,11 +235,14 @@ try {
     }
 
 } catch (PDOException $e) {
+
+    error_log("API detail absensi - Data pengguna: " . $e->getMessage());
+
     jsonResponse(false, "Gagal mengambil data pengguna.", null, 500);
 }
 
 // =====================================================
-// 6. VALIDASI TANGGAL
+// 7. VALIDASI TANGGAL
 // =====================================================
 
 $tanggal = $_GET['tanggal'] ?? '';
@@ -175,7 +262,7 @@ if (
 }
 
 // =====================================================
-// 7. FUNGSI HITUNG JARAK
+// 8. FUNGSI HITUNG JARAK
 // =====================================================
 
 function hitungJarakMeter(
@@ -203,14 +290,76 @@ function hitungJarakMeter(
     return $earthRadius * $c;
 }
 
-// Titik resmi Kantor Kalurahan Purwobinangun
+// Koordinat Kantor Kalurahan Purwobinangun
 $officeLatitude = -7.649075;
 $officeLongitude = 110.3923238;
 
-$baseUrl = "http://" . $_SERVER['HTTP_HOST'] . "/si_absen_api/";
+// =====================================================
+// 9. URL FOTO
+// =====================================================
+
+// Mengikuti protokol koneksi server.
+// HTTPS akan digunakan otomatis ketika hosting sudah memakai SSL.
+
+$isHttps = (
+    isset($_SERVER['HTTPS']) &&
+    $_SERVER['HTTPS'] !== '' &&
+    strtolower($_SERVER['HTTPS']) !== 'off'
+);
+
+$scheme = $isHttps ? 'https' : 'http';
+
+$host = $_SERVER['HTTP_HOST'] ?? '';
+
+if (
+    $host === '' ||
+    !preg_match('/^[a-zA-Z0-9.-]+(?::[0-9]{1,5})?$/', $host)
+) {
+    error_log("API detail absensi - HTTP_HOST tidak valid.");
+    jsonResponse(false, "Alamat server tidak valid.", null, 500);
+}
+
+$scriptDirectory = str_replace(
+    '\\',
+    '/',
+    dirname($_SERVER['SCRIPT_NAME'] ?? '/')
+);
+
+$scriptDirectory = rtrim($scriptDirectory, '/');
+
+$baseUrl = $scheme . '://' . $host . $scriptDirectory . '/';
+
+function buatFotoUrl($fotoPath, string $baseUrl): ?string
+{
+    if (empty($fotoPath)) {
+        return null;
+    }
+
+    // Path foto harus berupa path relatif, bukan URL eksternal.
+    $path = str_replace('\\', '/', trim($fotoPath));
+
+    if (
+        preg_match('/^[a-z][a-z0-9+.-]*:/i', $path) ||
+        strpos($path, '//') === 0
+    ) {
+        return null;
+    }
+
+    $segments = explode('/', ltrim($path, '/'));
+
+    foreach ($segments as $segment) {
+        if ($segment === '' || $segment === '.' || $segment === '..') {
+            return null;
+        }
+    }
+
+    $encodedSegments = array_map('rawurlencode', $segments);
+
+    return $baseUrl . implode('/', $encodedSegments);
+}
 
 // =====================================================
-// 8. AMBIL DATA ABSENSI BERDASARKAN TANGGAL
+// 10. AMBIL DATA ABSENSI
 // =====================================================
 
 try {
@@ -218,7 +367,6 @@ try {
         SELECT
             id,
             jenis_absensi,
-            kategori_kegiatan,
             tanggal,
             waktu_absensi,
             keterangan,
@@ -239,14 +387,17 @@ try {
         ':tanggal' => $tanggal
     ]);
 
-    $records = $stmt->fetchAll();
+    $records = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 } catch (PDOException $e) {
+
+    error_log("API detail absensi - Data absensi: " . $e->getMessage());
+
     jsonResponse(false, "Gagal mengambil detail absensi.", null, 500);
 }
 
 // =====================================================
-// 9. FORMAT DATA ABSENSI
+// 11. FORMAT DATA ABSENSI
 // =====================================================
 
 $masuk = null;
@@ -256,18 +407,18 @@ $kegiatan = [];
 foreach ($records as $record) {
 
     $latitude = $record['latitude'] !== null
-        ? (float) $record['latitude']
+        ? (float)$record['latitude']
         : null;
 
     $longitude = $record['longitude'] !== null
-        ? (float) $record['longitude']
+        ? (float)$record['longitude']
         : null;
 
     $jarakMeter = $record['jarak_meter'] !== null
-        ? (float) $record['jarak_meter']
+        ? (float)$record['jarak_meter']
         : null;
 
-    // Jika jarak belum tersimpan, hitung dari koordinat.
+    // Hitung jarak jika belum tersimpan di database.
     if (
         $jarakMeter === null &&
         $latitude !== null &&
@@ -283,48 +434,62 @@ foreach ($records as $record) {
 
     $fotoPath = $record['foto_path'];
 
-    $fotoUrl = null;
+    $fotoUrl = buatFotoUrl($fotoPath, $baseUrl);
 
-    if (!empty($fotoPath)) {
-        $fotoUrl = $baseUrl . ltrim($fotoPath, '/');
-    }
+    $jenisAbsensi = $record['jenis_absensi'];
+
+    $isPegawaiMasukPulang = (
+        $role === 'pegawai' &&
+        in_array($jenisAbsensi, ['masuk', 'pulang'], true)
+    );
 
     $dalamRadius = null;
 
-    if (
-        $role === 'pegawai' &&
-        in_array($record['jenis_absensi'], ['masuk', 'pulang'], true) &&
-        $jarakMeter !== null
-    ) {
+    if ($isPegawaiMasukPulang && $jarakMeter !== null) {
         $dalamRadius = $jarakMeter <= 25;
     }
 
     $item = [
-        "id" => (int) $record['id'],
-        "jenis_absensi" => $record['jenis_absensi'],
-        "kategori_kegiatan" => $record['kategori_kegiatan'],
+        "id" => (int)$record['id'],
+
+        "jenis_absensi" => $jenisAbsensi,
+
+        // Dipertahankan agar kompatibel dengan aplikasi Android.
+        // Kategori formal/nonformal sudah tidak digunakan.
+        "kategori_kegiatan" => null,
+
         "tanggal" => $record['tanggal'],
+
         "waktu" => $record['waktu_absensi'],
+
         "keterangan" => $record['keterangan'],
+
         "foto_path" => $fotoPath,
+
         "foto_url" => $fotoUrl,
+
         "latitude" => $latitude,
+
         "longitude" => $longitude,
+
         "akurasi_lokasi" => $record['akurasi_lokasi'] !== null
-            ? (float) $record['akurasi_lokasi']
+            ? (float)$record['akurasi_lokasi']
             : null,
+
         "jarak_meter" => $jarakMeter !== null
             ? round($jarakMeter, 2)
             : null,
-        "radius_maksimal_meter" => (
-            $role === 'pegawai' &&
-            in_array($record['jenis_absensi'], ['masuk', 'pulang'], true)
-        ) ? 25 : null,
+
+        "radius_maksimal_meter" => $isPegawaiMasukPulang
+            ? 25
+            : null,
+
         "dalam_radius" => $dalamRadius,
+
         "status_verifikasi" => $record['status_verifikasi']
     ];
 
-    switch ($record['jenis_absensi']) {
+    switch ($jenisAbsensi) {
 
         case 'masuk':
             $masuk = $item;
@@ -341,49 +506,68 @@ foreach ($records as $record) {
 }
 
 // =====================================================
-// 10. HITUNG DURASI KEHADIRAN
+// 12. HITUNG DURASI KEHADIRAN
 // =====================================================
 
 $durasiMenit = null;
 
 if ($masuk !== null && $pulang !== null) {
 
-    $waktuMasuk = strtotime($masuk['waktu']);
-    $waktuPulang = strtotime($pulang['waktu']);
+    $waktuMasuk = strtotime(
+        $tanggal . ' ' . $masuk['waktu']
+    );
 
-    if ($waktuMasuk !== false && $waktuPulang !== false) {
+    $waktuPulang = strtotime(
+        $tanggal . ' ' . $pulang['waktu']
+    );
 
+    if (
+        $waktuMasuk !== false &&
+        $waktuPulang !== false
+    ) {
         $selisih = $waktuPulang - $waktuMasuk;
 
         if ($selisih >= 0) {
-            $durasiMenit = (int) floor($selisih / 60);
+            $durasiMenit = (int)floor($selisih / 60);
         }
     }
 }
 
 // =====================================================
-// 11. UPDATE SESSION
+// 13. PERBARUI SESSION
 // =====================================================
 
 try {
     $stmt = $pdo->prepare("
         UPDATE user_sessions
         SET
-            last_activity_at = NOW(),
-            expires_at = DATE_ADD(NOW(), INTERVAL 7 DAY)
-        WHERE token_hash = :token_hash
+            last_activity_at = :last_activity_at,
+            expires_at = :expires_at
+        WHERE id = :session_id
+          AND token_hash = :token_hash
+          AND revoked_at IS NULL
+          AND expires_at > :current_time
+          AND last_activity_at > :inactive_limit
     ");
 
     $stmt->execute([
-        ':token_hash' => $tokenHash
+        ':last_activity_at' => $now,
+        ':expires_at' => $newExpiresAt,
+        ':session_id' => $session['session_id'],
+        ':token_hash' => $tokenHash,
+        ':current_time' => $now,
+        ':inactive_limit' => $inactiveLimit
     ]);
 
 } catch (PDOException $e) {
+
+    error_log("API detail absensi - Update sesi: " . $e->getMessage());
+
     jsonResponse(false, "Gagal memperbarui sesi pengguna.", null, 500);
 }
 
 // =====================================================
-// 12. RESPONSE
+// 14. RESPONSE
 // =====================================================
 
 jsonResponse(
@@ -391,7 +575,7 @@ jsonResponse(
     "Detail absensi berhasil diambil.",
     [
         "pengguna" => [
-            "user_id" => (int) $user['id'],
+            "user_id" => (int)$user['id'],
             "nik" => $user['nik'],
             "nama_lengkap" => $user['nama_lengkap'],
             "role" => $user['role']

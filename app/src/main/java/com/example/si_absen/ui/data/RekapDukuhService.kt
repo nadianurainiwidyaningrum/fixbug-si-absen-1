@@ -13,7 +13,7 @@ import java.net.URLEncoder
 object RekapDukuhService {
 
     private const val REKAP_DUKUH_URL =
-        "http://192.168.1.6/si_absen_api/rekap_dukuh.php"
+        "http://192.168.1.4/si_absen_api/rekap_dukuh.php"
 
     suspend fun getRekapDukuh(
         context: Context,

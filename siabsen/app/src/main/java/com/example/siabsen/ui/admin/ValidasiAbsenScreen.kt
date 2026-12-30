@@ -38,7 +38,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 private const val VERIFIKASI_BASE_URL =
-    "http:// 192.168.1.6/si_absen_api/"
+    "http:// 192.168.1.4/si_absen_api/"
 
 data class ValidasiKegiatan(
     val id: Int,

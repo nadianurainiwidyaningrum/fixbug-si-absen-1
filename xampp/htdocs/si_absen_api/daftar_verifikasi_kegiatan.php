@@ -1,13 +1,13 @@
-
 <?php
 // daftar_verifikasi_kegiatan.php
+
+require_once __DIR__ . "/config/database.php";
 
 header('Content-Type: application/json; charset=utf-8');
 date_default_timezone_set('Asia/Jakarta');
 
 ini_set('display_errors', '0');
 error_reporting(E_ALL);
-
 function responseJson($success, $message, $data = null, $httpCode = 200)
 {
     http_response_code($httpCode);
@@ -35,18 +35,13 @@ try {
     // KONEKSI DATABASE
     // =========================================
 
-    $pdo = new PDO(
-        'mysql:host=localhost;dbname=si_absen;charset=utf8mb4',
-        'root',
-        '',
-        [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES => false
-        ]
-    );
+   $database = new Database();
+$pdo = $database->getConnection();
 
-    // =========================================
+$pdo->setAttribute(
+    PDO::ATTR_EMULATE_PREPARES,
+    false
+);    // =========================================
     // AMBIL BEARER TOKEN
     // =========================================
 

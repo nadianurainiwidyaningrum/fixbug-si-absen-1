@@ -8,6 +8,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+
 import com.example.si_absen.ui.Pegawai.AbsenKegiatanScreen
 import com.example.si_absen.ui.Pegawai.AbsenMasukScreen
 import com.example.si_absen.ui.Pegawai.AbsenPulangScreen
@@ -17,6 +18,7 @@ import com.example.si_absen.ui.admin.*
 import com.example.si_absen.ui.auth.*
 import com.example.si_absen.ui.dukuh.*
 import com.example.si_absen.ui.screen.admin.DashboardAdminScreen
+
 import com.example.siabsen.ui.Pegawai.DetailAbsensiScreen
 import com.example.siabsen.ui.Pegawai.DetailKegiatanScreen
 import com.example.siabsen.ui.Pegawai.EditProfilScreen
@@ -37,7 +39,6 @@ fun AppNavGraph(
     navController: NavHostController,
     modifier: Modifier = Modifier
 ) {
-
     NavHost(
         navController = navController,
         startDestination = Screen.Splash.route,
@@ -64,6 +65,9 @@ fun AppNavGraph(
             DashboardAdminScreen(navController)
         }
 
+
+
+        // ROUTE LAMA TETAP DIPERTAHANKAN
         composable(Screen.DataPegawai.route) {
             DataPegawaiScreen(navController)
         }
@@ -77,8 +81,7 @@ fun AppNavGraph(
             )
         ) { backStackEntry ->
 
-            val id = backStackEntry.arguments
-                ?.getInt("id") ?: 0
+            val id = backStackEntry.arguments?.getInt("id") ?: 0
 
             DetailPegawaiScreen(
                 navController = navController,
@@ -99,8 +102,7 @@ fun AppNavGraph(
             )
         ) { backStackEntry ->
 
-            val id = backStackEntry.arguments
-                ?.getInt("id") ?: 1
+            val id = backStackEntry.arguments?.getInt("id") ?: 1
 
             DetailDukuhScreen(
                 navController = navController,
@@ -172,7 +174,8 @@ fun AppNavGraph(
             AbsenPulangDukuhScreen()
         }
 
-        // Kegiatan Dusun
+        // KEGIATAN DUSUN
+
         composable(Screen.KegiatanDusun.route) {
             KegiatanDusunScreen(navController)
         }
@@ -189,7 +192,8 @@ fun AppNavGraph(
             RiwayatKegiatanDusunScreen()
         }
 
-        // Absen Kegiatan Dukuh
+        // ABSEN KEGIATAN DUKUH
+
         composable(Screen.AbsenKegiatanDukuh.route) {
             AbsenKegiatanDukuhScreen(navController)
         }
@@ -249,6 +253,7 @@ fun AppNavGraph(
         }
 
         // DETAIL KEGIATAN BERDASARKAN ID ABSENSI
+
         composable(
             route = Screen.DetailKegiatan.route,
             arguments = listOf(
@@ -277,6 +282,7 @@ fun AppNavGraph(
         }
 
         // DETAIL ABSENSI BERDASARKAN TANGGAL
+
         composable(
             route = "${Screen.DetailAbsensi.route}/{tanggal}",
             arguments = listOf(

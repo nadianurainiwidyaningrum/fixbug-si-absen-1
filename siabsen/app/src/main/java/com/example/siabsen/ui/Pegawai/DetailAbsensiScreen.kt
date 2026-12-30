@@ -46,7 +46,7 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 
 private const val DETAIL_ABSENSI_URL =
-    "http://192.168.1.6/si_absen_api/detail_absensi.php"
+    "http://192.168.1.4/si_absen_api/detail_absensi.php"
 
 private data class DetailPresensiItem(
     val id: Int,

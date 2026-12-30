@@ -1,258 +1,400 @@
-
+```php
 <?php
 
-header('Content-Type: application/json; charset=utf-8');
-date_default_timezone_set('Asia/Jakarta');
+// =====================================================
+// SI ABSEN - UPDATE PROFIL DUKUH
+// =====================================================
 
-mysqli_report(MYSQLI_REPORT_OFF);
+ob_start();
+
+header("Content-Type: application/json; charset=UTF-8");
+date_default_timezone_set("Asia/Jakarta");
+
+ini_set("display_errors", "0");
+ini_set("log_errors", "1");
+error_reporting(E_ALL);
+
+require_once __DIR__ . "/config/database.php";
+
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+
+// =====================================================
+// RESPONSE JSON
+// =====================================================
 
 function responseJson($success, $message, $data = null, $statusCode = 200)
 {
+    if (ob_get_length()) {
+        ob_clean();
+    }
+
     http_response_code($statusCode);
 
     echo json_encode([
-        'success' => $success,
-        'message' => $message,
-        'data' => $data
+        "success" => $success,
+        "message" => $message,
+        "data" => $data
     ], JSON_UNESCAPED_UNICODE);
 
     exit;
 }
 
 // =====================================================
-// METHOD
+// KONEKSI DATABASE
 // =====================================================
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    responseJson(false, 'Metode request tidak diizinkan.', null, 405);
+function getConnection()
+{
+    $database = new Database();
+    return $database->getMysqliConnection();
 }
 
 // =====================================================
-// DATABASE
+// AUTENTIKASI DUKUH
 // =====================================================
 
-$conn = new mysqli('localhost', 'root', '', 'si_absen');
+function getAuthenticatedDukuh($conn)
+{
+    $headers = function_exists("getallheaders")
+        ? getallheaders()
+        : [];
 
-if ($conn->connect_error) {
-    responseJson(false, 'Koneksi database gagal: ' . $conn->connect_error, null, 500);
-}
+    $authorization =
+        $headers["Authorization"]
+        ?? $headers["authorization"]
+        ?? $_SERVER["HTTP_AUTHORIZATION"]
+        ?? $_SERVER["REDIRECT_HTTP_AUTHORIZATION"]
+        ?? "";
 
-$conn->set_charset('utf8mb4');
-
-// =====================================================
-// TOKEN
-// =====================================================
-
-$headers = function_exists('getallheaders') ? getallheaders() : [];
-
-$authorization = '';
-
-foreach ($headers as $key => $value) {
-    if (strtolower($key) === 'authorization') {
-        $authorization = $value;
-        break;
+    if (!preg_match('/^Bearer\s+(.+)$/i', trim($authorization), $matches)) {
+        responseJson(
+            false,
+            "Token autentikasi tidak ditemukan.",
+            null,
+            401
+        );
     }
-}
 
-if (empty($authorization)) {
-    $authorization = $_SERVER['HTTP_AUTHORIZATION']
-        ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION']
-        ?? '';
-}
+    $token = trim($matches[1]);
 
-if (!preg_match('/Bearer\s+(.+)/i', $authorization, $matches)) {
-    responseJson(false, 'Token autentikasi tidak ditemukan.', null, 401);
-}
+    if ($token === "") {
+        responseJson(false, "Token tidak valid.", null, 401);
+    }
 
-$tokenHash = hash('sha256', trim($matches[1]));
+    $tokenHash = hash("sha256", $token);
 
-// =====================================================
-// VALIDASI SESI DUKUH
-// =====================================================
+    // ---------------------------------------------
+    // Ambil pengaturan masa sesi
+    // ---------------------------------------------
 
-$sqlSession = "
-    SELECT
-        us.user_id,
-        r.nama_role
-    FROM user_sessions us
-    INNER JOIN users u ON u.id = us.user_id
-    INNER JOIN roles r ON r.id = u.role_id
-    WHERE us.token_hash = ?
-      AND us.revoked_at IS NULL
-      AND us.expires_at > NOW()
-      AND u.status = 'aktif'
-      AND LOWER(r.nama_role) = 'dukuh'
-    LIMIT 1
-";
+    $stmtSetting = $conn->prepare("
+        SELECT nilai
+        FROM pengaturan_sistem
+        WHERE kunci = ?
+        LIMIT 1
+    ");
 
-$stmtSession = $conn->prepare($sqlSession);
+    $kunci = "masa_sesi_tidak_aktif";
 
-if (!$stmtSession) {
-    responseJson(false, 'Gagal menyiapkan validasi sesi: ' . $conn->error, null, 500);
-}
+    $stmtSetting->bind_param("s", $kunci);
+    $stmtSetting->execute();
 
-$stmtSession->bind_param('s', $tokenHash);
-$stmtSession->execute();
+    $setting = $stmtSetting->get_result()->fetch_assoc();
 
-$resultSession = $stmtSession->get_result();
+    $stmtSetting->close();
 
-if (!$resultSession || $resultSession->num_rows === 0) {
-    $stmtSession->close();
-    responseJson(false, 'Sesi tidak valid atau akun bukan Dukuh. Silakan login kembali.', null, 401);
-}
+    $masaSesi = (int) ($setting["nilai"] ?? 7);
 
-$user = $resultSession->fetch_assoc();
-$userId = (int) $user['user_id'];
+    if ($masaSesi < 1 || $masaSesi > 365) {
+        $masaSesi = 7;
+    }
 
-$stmtSession->close();
+    // ---------------------------------------------
+    // Validasi sesi, akun, dan role Dukuh
+    // ---------------------------------------------
 
-// =====================================================
-// UPDATE AKTIVITAS SESI
-// =====================================================
+    $stmt = $conn->prepare("
+        SELECT
+            us.id AS session_id,
+            us.user_id
+        FROM user_sessions us
+        INNER JOIN users u ON u.id = us.user_id
+        INNER JOIN roles r ON r.id = u.role_id
+        WHERE us.token_hash = ?
+          AND us.revoked_at IS NULL
+          AND us.expires_at > NOW()
+          AND us.last_activity_at >= DATE_SUB(
+              NOW(),
+              INTERVAL ? DAY
+          )
+          AND u.status = 'aktif'
+          AND LOWER(r.nama_role) = 'dukuh'
+        LIMIT 1
+    ");
 
-$stmtActivity = $conn->prepare("
-    UPDATE user_sessions
-    SET last_activity_at = NOW()
-    WHERE token_hash = ?
-      AND revoked_at IS NULL
-");
+    $stmt->bind_param("si", $tokenHash, $masaSesi);
+    $stmt->execute();
 
-if ($stmtActivity) {
-    $stmtActivity->bind_param('s', $tokenHash);
-    $stmtActivity->execute();
-    $stmtActivity->close();
-}
+    $user = $stmt->get_result()->fetch_assoc();
 
-// =====================================================
-// INPUT JSON
-// =====================================================
+    $stmt->close();
 
-$input = json_decode(file_get_contents('php://input'), true);
+    if (!$user) {
+        responseJson(
+            false,
+            "Sesi tidak valid atau akun bukan Dukuh. Silakan login kembali.",
+            null,
+            401
+        );
+    }
 
-if (!is_array($input)) {
-    responseJson(false, 'Format JSON tidak valid.', null, 400);
-}
+    // ---------------------------------------------
+    // Perbarui aktivitas dan masa berlaku sesi
+    // ---------------------------------------------
 
-$nomorWhatsapp = trim($input['nomor_whatsapp'] ?? '');
-$email = trim($input['email'] ?? '');
+    $updateSession = $conn->prepare("
+        UPDATE user_sessions
+        SET
+            last_activity_at = NOW(),
+            expires_at = DATE_ADD(NOW(), INTERVAL ? DAY)
+        WHERE id = ?
+          AND token_hash = ?
+          AND revoked_at IS NULL
+    ");
 
-if ($nomorWhatsapp === '') {
-    responseJson(false, 'Nomor WhatsApp wajib diisi.', null, 400);
-}
-
-if (!preg_match('/^[0-9+\s().-]{8,20}$/', $nomorWhatsapp)) {
-    responseJson(false, 'Format nomor WhatsApp tidak valid.', null, 400);
-}
-
-if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-    responseJson(false, 'Format email tidak valid.', null, 400);
-}
-
-// =====================================================
-// UPDATE PROFIL
-// =====================================================
-
-$sqlUpdate = "
-    UPDATE users
-    SET nomor_whatsapp = ?, email = ?
-    WHERE id = ?
-";
-
-$stmtUpdate = $conn->prepare($sqlUpdate);
-
-if (!$stmtUpdate) {
-    responseJson(
-        false,
-        'Gagal menyiapkan query update: ' . $conn->error,
-        null,
-        500
+    $updateSession->bind_param(
+        "iis",
+        $masaSesi,
+        $user["session_id"],
+        $tokenHash
     );
+
+    $updateSession->execute();
+    $updateSession->close();
+
+    return (int) $user["user_id"];
 }
 
-$stmtUpdate->bind_param(
-    'ssi',
-    $nomorWhatsapp,
-    $email,
-    $userId
-);
+// =====================================================
+// PROSES UTAMA
+// =====================================================
 
-if (!$stmtUpdate->execute()) {
-    $error = $stmtUpdate->error;
-    $errorCode = $stmtUpdate->errno;
+$conn = null;
+
+try {
+
+    // ---------------------------------------------
+    // 1. Validasi method
+    // ---------------------------------------------
+
+    if ($_SERVER["REQUEST_METHOD"] !== "POST") {
+        responseJson(
+            false,
+            "Metode request tidak diizinkan.",
+            null,
+            405
+        );
+    }
+
+    // ---------------------------------------------
+    // 2. Koneksi database
+    // ---------------------------------------------
+
+    $conn = getConnection();
+
+    // ---------------------------------------------
+    // 3. Autentikasi Dukuh
+    // ---------------------------------------------
+
+    $userId = getAuthenticatedDukuh($conn);
+
+    // ---------------------------------------------
+    // 4. Baca input JSON
+    // ---------------------------------------------
+
+    $rawInput = file_get_contents("php://input");
+    $input = json_decode($rawInput, true);
+
+    if (!is_array($input)) {
+        responseJson(
+            false,
+            "Format JSON tidak valid.",
+            null,
+            400
+        );
+    }
+
+    // ---------------------------------------------
+    // 5. Ambil input
+    // ---------------------------------------------
+
+    $nomorWhatsapp = trim(
+        (string) ($input["nomor_whatsapp"] ?? "")
+    );
+
+    $email = trim(
+        (string) ($input["email"] ?? "")
+    );
+
+    // ---------------------------------------------
+    // 6. Validasi nomor WhatsApp
+    // ---------------------------------------------
+
+    if ($nomorWhatsapp === "") {
+        responseJson(
+            false,
+            "Nomor WhatsApp wajib diisi.",
+            null,
+            400
+        );
+    }
+
+    if (strlen($nomorWhatsapp) > 20) {
+        responseJson(
+            false,
+            "Nomor WhatsApp maksimal 20 karakter.",
+            null,
+            400
+        );
+    }
+
+    if (!preg_match('/^[0-9+\s().-]{8,20}$/', $nomorWhatsapp)) {
+        responseJson(
+            false,
+            "Format nomor WhatsApp tidak valid.",
+            null,
+            400
+        );
+    }
+
+    // ---------------------------------------------
+    // 7. Validasi email
+    // ---------------------------------------------
+
+    if (strlen($email) > 150) {
+        responseJson(
+            false,
+            "Email maksimal 150 karakter.",
+            null,
+            400
+        );
+    }
+
+    if ($email !== "" && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        responseJson(
+            false,
+            "Format email tidak valid.",
+            null,
+            400
+        );
+    }
+
+    // ---------------------------------------------
+    // 8. Update profil milik pengguna yang login
+    // ---------------------------------------------
+
+    $emailValue = $email === "" ? null : $email;
+
+    $stmtUpdate = $conn->prepare("
+        UPDATE users
+        SET
+            nomor_whatsapp = ?,
+            email = ?,
+            updated_at = NOW()
+        WHERE id = ?
+          AND status = 'aktif'
+    ");
+
+    $stmtUpdate->bind_param(
+        "ssi",
+        $nomorWhatsapp,
+        $emailValue,
+        $userId
+    );
+
+    $stmtUpdate->execute();
 
     $stmtUpdate->close();
 
+    // ---------------------------------------------
+    // 9. Ambil profil terbaru
+    // ---------------------------------------------
+
+    $stmtProfile = $conn->prepare("
+        SELECT
+            u.id,
+            u.nik,
+            u.nama_lengkap,
+            u.nomor_whatsapp,
+            u.email,
+            u.jabatan,
+            u.wilayah,
+            u.alamat,
+            u.foto_profil,
+            u.status,
+            r.nama_role
+        FROM users u
+        INNER JOIN roles r ON r.id = u.role_id
+        WHERE u.id = ?
+          AND u.status = 'aktif'
+        LIMIT 1
+    ");
+
+    $stmtProfile->bind_param("i", $userId);
+    $stmtProfile->execute();
+
+    $profile = $stmtProfile->get_result()->fetch_assoc();
+
+    $stmtProfile->close();
+
+    if (!$profile) {
+        responseJson(
+            false,
+            "Profil tidak ditemukan.",
+            null,
+            404
+        );
+    }
+
+    // ---------------------------------------------
+    // 10. Response berhasil
+    // ---------------------------------------------
+
+    responseJson(
+        true,
+        "Profil Dukuh berhasil diperbarui.",
+        [
+            "id" => (string) $profile["id"],
+            "nik" => $profile["nik"] ?? "",
+            "nama_lengkap" => $profile["nama_lengkap"] ?? "",
+            "nomor_whatsapp" => $profile["nomor_whatsapp"] ?? "",
+            "email" => $profile["email"] ?? "",
+            "jabatan" => $profile["jabatan"] ?? "",
+            "wilayah" => $profile["wilayah"] ?? "",
+            "alamat" => $profile["alamat"] ?? "",
+            "foto_profil" => $profile["foto_profil"] ?? "",
+            "status" => $profile["status"] ?? "",
+            "nama_role" => $profile["nama_role"] ?? ""
+        ]
+    );
+
+} catch (Throwable $e) {
+
+    error_log(
+        "Update Profil Dukuh Error: " . $e->getMessage()
+    );
+
     responseJson(
         false,
-        'Gagal memperbarui profil. Kode: ' . $errorCode . '. Detail: ' . $error,
+        "Terjadi kesalahan saat memperbarui profil.",
         null,
         500
     );
+
+} finally {
+
+    if ($conn instanceof mysqli) {
+        $conn->close();
+    }
 }
-
-$stmtUpdate->close();
-
-// =====================================================
-// AMBIL PROFIL TERBARU
-// =====================================================
-
-$sqlProfile = "
-    SELECT
-        u.id,
-        u.nik,
-        u.nama_lengkap,
-        u.nomor_whatsapp,
-        u.email,
-        u.jabatan,
-        u.wilayah,
-        u.alamat,
-        u.foto_profil,
-        u.status,
-        r.nama_role
-    FROM users u
-    INNER JOIN roles r ON r.id = u.role_id
-    WHERE u.id = ?
-    LIMIT 1
-";
-
-$stmtProfile = $conn->prepare($sqlProfile);
-
-if (!$stmtProfile) {
-    responseJson(
-        true,
-        'Profil berhasil diperbarui, tetapi gagal mengambil data terbaru: ' . $conn->error,
-        null
-    );
-}
-
-$stmtProfile->bind_param('i', $userId);
-$stmtProfile->execute();
-
-$resultProfile = $stmtProfile->get_result();
-$profile = $resultProfile ? $resultProfile->fetch_assoc() : null;
-
-$stmtProfile->close();
-$conn->close();
-
-// =====================================================
-// RESPONSE
-// =====================================================
-
-if (!$profile) {
-    responseJson(true, 'Profil berhasil diperbarui.', null);
-}
-
-responseJson(true, 'Profil Dukuh berhasil diperbarui.', [
-    'id' => (string) $profile['id'],
-    'nik' => $profile['nik'] ?? '',
-    'nama_lengkap' => $profile['nama_lengkap'] ?? '',
-    'nomor_whatsapp' => $profile['nomor_whatsapp'] ?? '',
-    'email' => $profile['email'] ?? '',
-    'jabatan' => $profile['jabatan'] ?? '',
-    'wilayah' => $profile['wilayah'] ?? '',
-    'alamat' => $profile['alamat'] ?? '',
-    'foto_profil' => $profile['foto_profil'] ?? '',
-    'status' => $profile['status'] ?? '',
-    'nama_role' => $profile['nama_role'] ?? ''
-]);
-
+```

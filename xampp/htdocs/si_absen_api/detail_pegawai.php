@@ -15,9 +15,12 @@ error_reporting(E_ALL);
 
 header("Content-Type: application/json; charset=UTF-8");
 
+// =====================================================
+// RESPONSE JSON
+// =====================================================
+
 function response($success, $message, $data = null, $code = 200)
 {
-    // Bersihkan output yang mungkin berasal dari file lain
     while (ob_get_level() > 0) {
         ob_end_clean();
     }
@@ -33,46 +36,115 @@ function response($success, $message, $data = null, $code = 200)
     exit;
 }
 
+// =====================================================
+// AMBIL HEADER AUTHORIZATION
+// =====================================================
+
+function getAuthorizationHeader()
+{
+    if (function_exists("getallheaders")) {
+        $headers = getallheaders();
+
+        foreach ($headers as $key => $value) {
+            if (strtolower((string)$key) === "authorization") {
+                return trim((string)$value);
+            }
+        }
+    }
+
+    return trim(
+        (string)(
+            $_SERVER["HTTP_AUTHORIZATION"]
+            ?? $_SERVER["REDIRECT_HTTP_AUTHORIZATION"]
+            ?? ""
+        )
+    );
+}
+
 try {
 
-    require_once __DIR__ . "/config/database.php";
+    // =================================================
+    // 1. VALIDASI METHOD
+    // =================================================
+
+    if ($_SERVER["REQUEST_METHOD"] !== "GET") {
+        header("Allow: GET");
+
+        response(
+            false,
+            "Metode request tidak diizinkan.",
+            null,
+            405
+        );
+    }
 
     // =================================================
-    // KONEKSI DATABASE
+    // 2. KONEKSI DATABASE TERPUSAT
     // =================================================
+
+    require_once __DIR__ . "/config/database.php";
 
     $database = new Database();
     $pdo = $database->getConnection();
 
-    if (!$pdo) {
-        response(false, "Koneksi database gagal.", null, 500);
-    }
+    $pdo->setAttribute(
+        PDO::ATTR_EMULATE_PREPARES,
+        false
+    );
 
     // =================================================
-    // VALIDASI TOKEN
+    // 3. PENGATURAN MASA SESI
     // =================================================
 
-    $headers = function_exists("getallheaders")
-        ? getallheaders()
-        : [];
+    $masaSesi = 7;
 
-    $authorization = "";
+    $stmtPengaturan = $pdo->prepare("
+        SELECT nilai
+        FROM pengaturan_sistem
+        WHERE kunci = :kunci
+        LIMIT 1
+    ");
 
-    foreach ($headers as $key => $value) {
-        if (strtolower($key) === "authorization") {
-            $authorization = $value;
-            break;
-        }
-    }
+    $stmtPengaturan->execute([
+        ":kunci" => "masa_sesi_tidak_aktif"
+    ]);
+
+    $nilaiMasaSesi = $stmtPengaturan->fetchColumn();
 
     if (
-        empty($authorization) &&
-        isset($_SERVER["HTTP_AUTHORIZATION"])
+        $nilaiMasaSesi !== false &&
+        is_numeric($nilaiMasaSesi) &&
+        (int)$nilaiMasaSesi >= 1 &&
+        (int)$nilaiMasaSesi <= 365
     ) {
-        $authorization = $_SERVER["HTTP_AUTHORIZATION"];
+        $masaSesi = (int)$nilaiMasaSesi;
     }
 
-    if (!preg_match('/Bearer\s+(.+)/i', $authorization, $matches)) {
+    $now = date("Y-m-d H:i:s");
+
+    $batasAktivitas = date(
+        "Y-m-d H:i:s",
+        strtotime("-{$masaSesi} days")
+    );
+
+    $masaBerlakuBaru = date(
+        "Y-m-d H:i:s",
+        strtotime("+{$masaSesi} days")
+    );
+
+    // =================================================
+    // 4. VALIDASI TOKEN
+    // =================================================
+
+    $authorization = getAuthorizationHeader();
+
+    if (
+        !preg_match(
+            '/^Bearer\s+(.+)$/i',
+            $authorization,
+            $matches
+        )
+    ) {
         response(
             false,
             "Token tidak ditemukan. Silakan login kembali.",
@@ -82,10 +154,20 @@ try {
     }
 
     $token = trim($matches[1]);
+
+    if ($token === "") {
+        response(
+            false,
+            "Token tidak valid.",
+            null,
+            401
+        );
+    }
+
     $tokenHash = hash("sha256", $token);
 
     // =================================================
-    // CEK SESI ADMIN
+    // 5. VALIDASI SESI ADMIN
     // =================================================
 
     $stmt = $pdo->prepare("
@@ -96,17 +178,22 @@ try {
             u.role_id,
             r.nama_role
         FROM user_sessions us
-        INNER JOIN users u ON u.id = us.user_id
-        INNER JOIN roles r ON r.id = u.role_id
+        INNER JOIN users u
+            ON u.id = us.user_id
+        INNER JOIN roles r
+            ON r.id = u.role_id
         WHERE us.token_hash = :token_hash
-          AND us.expires_at > NOW()
+          AND us.expires_at > :now
+          AND us.last_activity_at > :batas_aktivitas
           AND us.revoked_at IS NULL
           AND u.status = 'aktif'
         LIMIT 1
     ");
 
     $stmt->execute([
-        ":token_hash" => $tokenHash
+        ":token_hash" => $tokenHash,
+        ":now" => $now,
+        ":batas_aktivitas" => $batasAktivitas
     ]);
 
     $session = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -129,22 +216,10 @@ try {
         );
     }
 
-    // =================================================
-    // PERBARUI AKTIVITAS SESI
-    // =================================================
-
-    $updateSession = $pdo->prepare("
-        UPDATE user_sessions
-        SET last_activity_at = NOW()
-        WHERE id = :session_id
-    ");
-
-    $updateSession->execute([
-        ":session_id" => $session["session_id"]
-    ]);
+    $sessionId = (int)$session["session_id"];
 
     // =================================================
-    // VALIDASI ID PEGAWAI
+    // 6. VALIDASI ID PEGAWAI
     // =================================================
 
     $pegawaiId = filter_input(
@@ -153,7 +228,11 @@ try {
         FILTER_VALIDATE_INT
     );
 
-    if (!$pegawaiId || $pegawaiId <= 0) {
+    if (
+        $pegawaiId === false ||
+        $pegawaiId === null ||
+        $pegawaiId <= 0
+    ) {
         response(
             false,
             "ID Pegawai tidak valid.",
@@ -163,9 +242,7 @@ try {
     }
 
     // =================================================
-    // AMBIL DETAIL PEGAWAI
-    // Kolom wilayah dihilangkan karena tidak ada
-    // dalam struktur tabel users yang digunakan.
+    // 7. AMBIL DETAIL PEGAWAI
     // =================================================
 
     $stmt = $pdo->prepare("
@@ -202,7 +279,7 @@ try {
     }
 
     // =================================================
-    // AMBIL RIWAYAT ABSENSI
+    // 8. AMBIL RIWAYAT ABSENSI
     // =================================================
 
     $riwayatStmt = $pdo->prepare("
@@ -222,7 +299,10 @@ try {
             created_at
         FROM absensi
         WHERE user_id = :user_id
-        ORDER BY tanggal DESC, waktu_absensi DESC, id DESC
+        ORDER BY
+            tanggal DESC,
+            waktu_absensi DESC,
+            id DESC
         LIMIT 100
     ");
 
@@ -233,7 +313,7 @@ try {
     $riwayat = $riwayatStmt->fetchAll(PDO::FETCH_ASSOC);
 
     // =================================================
-    // TOTAL RIWAYAT ABSENSI
+    // 9. TOTAL RIWAYAT ABSENSI
     // =================================================
 
     $totalStmt = $pdo->prepare("
@@ -249,7 +329,32 @@ try {
     $totalRiwayat = (int)$totalStmt->fetchColumn();
 
     // =================================================
-    // RESPONSE BERHASIL
+    // 10. PERBARUI AKTIVITAS SESI ADMIN
+    // =================================================
+
+    $updateSession = $pdo->prepare("
+        UPDATE user_sessions
+        SET
+            last_activity_at = :last_activity_at,
+            expires_at = :expires_at
+        WHERE id = :session_id
+          AND token_hash = :token_hash
+          AND revoked_at IS NULL
+          AND expires_at > :current_time
+          AND last_activity_at > :batas_aktivitas
+    ");
+
+    $updateSession->execute([
+        ":last_activity_at" => $now,
+        ":expires_at" => $masaBerlakuBaru,
+        ":session_id" => $sessionId,
+        ":token_hash" => $tokenHash,
+        ":current_time" => $now,
+        ":batas_aktivitas" => $batasAktivitas
+    ]);
+
+    // =================================================
+    // 11. RESPONSE BERHASIL
     // =================================================
 
     response(
@@ -265,12 +370,13 @@ try {
 } catch (PDOException $e) {
 
     error_log(
-        "Detail Pegawai Database Error: " . $e->getMessage()
+        "Detail Pegawai Database Error: "
+        . $e->getMessage()
     );
 
     response(
         false,
-        "Terjadi kesalahan database. Periksa konfigurasi dan struktur tabel.",
+        "Terjadi kesalahan database.",
         null,
         500
     );
@@ -278,7 +384,8 @@ try {
 } catch (Throwable $e) {
 
     error_log(
-        "Detail Pegawai Server Error: " . $e->getMessage()
+        "Detail Pegawai Server Error: "
+        . $e->getMessage()
     );
 
     response(

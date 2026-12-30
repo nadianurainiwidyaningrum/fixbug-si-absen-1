@@ -177,10 +177,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 |--------------------------------------------------------------------------
 */
 
-$host = 'localhost';
-$dbname = 'si_absen';
-$dbUser = 'root';
-$dbPassword = '';
+
 
 $latitudeKantor = -7.649075;
 $longitudeKantor = 110.3923238;
@@ -203,17 +200,15 @@ try {
     | KONEKSI DATABASE
     |--------------------------------------------------------------------------
     */
+require_once __DIR__ . '/config/database.php';
 
-    $pdo = new PDO(
-        "mysql:host={$host};dbname={$dbname};charset=utf8mb4",
-        $dbUser,
-        $dbPassword,
-        [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES => false
-        ]
-    );
+$database = new Database();
+$pdo = $database->getConnection();
+
+$pdo->setAttribute(
+    PDO::ATTR_EMULATE_PREPARES,
+    false
+);    
 
     /*
     |--------------------------------------------------------------------------

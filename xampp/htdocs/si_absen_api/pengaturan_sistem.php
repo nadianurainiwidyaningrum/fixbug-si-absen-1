@@ -1,8 +1,19 @@
 
 <?php
 
-header("Content-Type: application/json; charset=UTF-8");
+// =====================================================
+// SI ABSEN - PENGATURAN SISTEM ADMIN
+// =====================================================
+
+ob_start();
+
 date_default_timezone_set("Asia/Jakarta");
+
+ini_set("display_errors", "0");
+ini_set("log_errors", "1");
+error_reporting(E_ALL);
+
+header("Content-Type: application/json; charset=UTF-8");
 
 require_once __DIR__ . "/config/database.php";
 
@@ -10,15 +21,29 @@ require_once __DIR__ . "/config/database.php";
 // RESPONSE JSON
 // =====================================================
 
-function response($success, $message, $data = null, $code = 200)
-{
+function response(
+    bool $success,
+    string $message,
+    $data = null,
+    int $code = 200
+): void {
+
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+
     http_response_code($code);
 
-    echo json_encode([
-        "success" => $success,
-        "message" => $message,
-        "data" => $data
-    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    echo json_encode(
+        [
+            "success" => $success,
+            "message" => $message,
+            "data" => $data
+        ],
+        JSON_UNESCAPED_UNICODE |
+        JSON_UNESCAPED_SLASHES |
+        JSON_INVALID_UTF8_SUBSTITUTE
+    );
 
     exit;
 }
@@ -27,7 +52,7 @@ function response($success, $message, $data = null, $code = 200)
 // DAFTAR PENGATURAN YANG DIIZINKAN
 // =====================================================
 
-function daftarPengaturan()
+function daftarPengaturan(): array
 {
     return [
 
@@ -105,9 +130,17 @@ function daftarPengaturan()
 // VALIDASI NILAI PENGATURAN
 // =====================================================
 
-function validasiNilaiPengaturan($kunci, $nilai, $aturan)
-{
-    if ($nilai === null || is_array($nilai) || is_object($nilai)) {
+function validasiNilaiPengaturan(
+    string $kunci,
+    $nilai,
+    array $aturan
+): array {
+
+    if (
+        $nilai === null ||
+        is_array($nilai) ||
+        is_object($nilai)
+    ) {
         return [
             "valid" => false,
             "nilai" => null,
@@ -115,7 +148,7 @@ function validasiNilaiPengaturan($kunci, $nilai, $aturan)
         ];
     }
 
-    $nilai = trim((string) $nilai);
+    $nilai = trim((string)$nilai);
 
     if ($nilai === "") {
         return [
@@ -137,11 +170,11 @@ function validasiNilaiPengaturan($kunci, $nilai, $aturan)
                 ];
             }
 
-            $angka = (int) $nilai;
+            $angka = (int)$nilai;
 
             if (
-                $angka < $aturan["min"]
-                || $angka > $aturan["max"]
+                $angka < $aturan["min"] ||
+                $angka > $aturan["max"]
             ) {
                 return [
                     "valid" => false,
@@ -150,7 +183,7 @@ function validasiNilaiPengaturan($kunci, $nilai, $aturan)
                 ];
             }
 
-            $nilai = (string) $angka;
+            $nilai = (string)$angka;
 
             break;
 
@@ -158,11 +191,21 @@ function validasiNilaiPengaturan($kunci, $nilai, $aturan)
 
             $nilaiLower = strtolower($nilai);
 
-            if (in_array($nilaiLower, ["true", "1", "aktif", "ya"], true)) {
+            if (
+                in_array(
+                    $nilaiLower,
+                    ["true", "1", "aktif", "ya"],
+                    true
+                )
+            ) {
                 $nilai = "1";
 
             } elseif (
-                in_array($nilaiLower, ["false", "0", "nonaktif", "tidak"], true)
+                in_array(
+                    $nilaiLower,
+                    ["false", "0", "nonaktif", "tidak"],
+                    true
+                )
             ) {
                 $nilai = "0";
 
@@ -178,7 +221,12 @@ function validasiNilaiPengaturan($kunci, $nilai, $aturan)
 
         case "time":
 
-            if (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $nilai)) {
+            if (
+                !preg_match(
+                    '/^(?:[01]\d|2[0-3]):[0-5]\d$/',
+                    $nilai
+                )
+            ) {
                 return [
                     "valid" => false,
                     "nilai" => null,
@@ -191,9 +239,15 @@ function validasiNilaiPengaturan($kunci, $nilai, $aturan)
         case "flexible_time":
 
             if (strtolower($nilai) === "fleksibel") {
+
                 $nilai = "fleksibel";
 
-            } elseif (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $nilai)) {
+            } elseif (
+                !preg_match(
+                    '/^(?:[01]\d|2[0-3]):[0-5]\d$/',
+                    $nilai
+                )
+            ) {
                 return [
                     "valid" => false,
                     "nilai" => null,
@@ -220,10 +274,10 @@ function validasiNilaiPengaturan($kunci, $nilai, $aturan)
 }
 
 // =====================================================
-// AMBIL SELURUH PENGATURAN DARI DATABASE
+// AMBIL PENGATURAN DARI DATABASE
 // =====================================================
 
-function ambilPengaturan($pdo)
+function ambilPengaturan(PDO $pdo): array
 {
     $stmt = $pdo->query("
         SELECT
@@ -250,29 +304,85 @@ function ambilPengaturan($pdo)
 }
 
 // =====================================================
+// AMBIL MASA SESI DARI DATABASE
+// =====================================================
+
+function ambilMasaSesi(PDO $pdo): int
+{
+    $masaSesi = 7;
+
+    $stmt = $pdo->prepare("
+        SELECT nilai
+        FROM pengaturan_sistem
+        WHERE kunci = :kunci
+        LIMIT 1
+    ");
+
+    $stmt->execute([
+        ":kunci" => "masa_sesi_tidak_aktif"
+    ]);
+
+    $nilai = $stmt->fetchColumn();
+
+    if (
+        $nilai !== false &&
+        is_numeric($nilai) &&
+        (int)$nilai >= 1 &&
+        (int)$nilai <= 365
+    ) {
+        $masaSesi = (int)$nilai;
+    }
+
+    return $masaSesi;
+}
+
+// =====================================================
+// MEMBACA TOKEN BEARER
+// =====================================================
+
+function getAuthorizationHeader(): string
+{
+    if (function_exists("getallheaders")) {
+
+        $headers = getallheaders();
+
+        foreach ($headers as $key => $value) {
+
+            if (
+                strtolower((string)$key) === "authorization"
+            ) {
+                return trim((string)$value);
+            }
+        }
+    }
+
+    return trim(
+        (string)(
+            $_SERVER["HTTP_AUTHORIZATION"]
+            ?? $_SERVER["REDIRECT_HTTP_AUTHORIZATION"]
+            ?? ""
+        )
+    );
+}
+
+// =====================================================
 // PROGRAM UTAMA
 // =====================================================
+
+$pdo = null;
 
 try {
 
     // =================================================
-    // KONEKSI DATABASE
+    // 1. VALIDASI METHOD
     // =================================================
 
-    $database = new Database();
-    $pdo = $database->getConnection();
-
-    if (!$pdo) {
-        response(false, "Koneksi database gagal.", null, 500);
-    }
-
-    // =================================================
-    // VALIDASI METODE REQUEST
-    // =================================================
-
-    $method = strtoupper($_SERVER["REQUEST_METHOD"] ?? "GET");
+    $method = strtoupper(
+        $_SERVER["REQUEST_METHOD"] ?? "GET"
+    );
 
     if (!in_array($method, ["GET", "POST"], true)) {
+
         header("Allow: GET, POST");
 
         response(
@@ -284,44 +394,94 @@ try {
     }
 
     // =================================================
-    // VALIDASI TOKEN
+    // 2. KONEKSI DATABASE
     // =================================================
 
-    $headers = function_exists("getallheaders")
-        ? getallheaders()
-        : [];
+    $database = new Database();
 
-    $authorization = $headers["Authorization"]
-        ?? $headers["authorization"]
-        ?? $_SERVER["HTTP_AUTHORIZATION"]
-        ?? "";
+    $pdo = $database->getConnection();
 
-    if (!preg_match('/Bearer\s+(.+)/i', $authorization, $matches)) {
-        response(false, "Token tidak ditemukan.", null, 401);
+    $pdo->setAttribute(
+        PDO::ATTR_EMULATE_PREPARES,
+        false
+    );
+
+    // =================================================
+    // 3. AMBIL MASA SESI
+    // =================================================
+
+    $masaSesi = ambilMasaSesi($pdo);
+
+    $now = date("Y-m-d H:i:s");
+
+    $batasAktivitas = date(
+        "Y-m-d H:i:s",
+        strtotime("-{$masaSesi} days")
+    );
+
+    $masaBerlakuBaru = date(
+        "Y-m-d H:i:s",
+        strtotime("+{$masaSesi} days")
+    );
+
+    // =================================================
+    // 4. VALIDASI TOKEN
+    // =================================================
+
+    $authorization = getAuthorizationHeader();
+
+    if (
+        !preg_match(
+            '/^Bearer\s+(\S+)$/i',
+            $authorization,
+            $matches
+        )
+    ) {
+        response(
+            false,
+            "Token tidak ditemukan. Silakan login kembali.",
+            null,
+            401
+        );
     }
 
     $token = trim($matches[1]);
+
+    if ($token === "") {
+        response(
+            false,
+            "Token tidak valid.",
+            null,
+            401
+        );
+    }
+
     $tokenHash = hash("sha256", $token);
 
     // =================================================
-    // VALIDASI SESI ADMIN
+    // 5. VALIDASI SESI ADMIN
     // =================================================
 
     $stmt = $pdo->prepare("
         SELECT
             us.id AS session_id,
-            us.user_id,
-            u.role_id
+            us.user_id
         FROM user_sessions us
-        JOIN users u ON u.id = us.user_id
+        INNER JOIN users u
+            ON u.id = us.user_id
         WHERE us.token_hash = :token_hash
           AND us.revoked_at IS NULL
-          AND us.expires_at > NOW()
+          AND us.expires_at > :now
+          AND us.last_activity_at > :batas_aktivitas
+          AND u.status = 'aktif'
+          AND u.role_id = 1
         LIMIT 1
     ");
 
     $stmt->execute([
-        ":token_hash" => $tokenHash
+        ":token_hash" => $tokenHash,
+        ":now" => $now,
+        ":batas_aktivitas" => $batasAktivitas
     ]);
 
     $session = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -329,32 +489,39 @@ try {
     if (!$session) {
         response(
             false,
-            "Sesi tidak valid atau sudah berakhir.",
+            "Sesi Admin tidak valid atau sudah berakhir.",
             null,
             401
         );
     }
 
-    if ((int) $session["role_id"] !== 1) {
-        response(false, "Akses hanya untuk Admin.", null, 403);
-    }
-
     // =================================================
-    // PERBARUI AKTIVITAS SESI
+    // 6. PERBARUI AKTIVITAS SESI ADMIN
     // =================================================
 
     $updateSession = $pdo->prepare("
         UPDATE user_sessions
-        SET last_activity_at = NOW()
-        WHERE id = :id
+        SET
+            last_activity_at = :last_activity_at,
+            expires_at = :expires_at
+        WHERE id = :session_id
+          AND token_hash = :token_hash
+          AND revoked_at IS NULL
+          AND expires_at > :now
+          AND last_activity_at > :batas_aktivitas
     ");
 
     $updateSession->execute([
-        ":id" => $session["session_id"]
+        ":last_activity_at" => $now,
+        ":expires_at" => $masaBerlakuBaru,
+        ":session_id" => (int)$session["session_id"],
+        ":token_hash" => $tokenHash,
+        ":now" => $now,
+        ":batas_aktivitas" => $batasAktivitas
     ]);
 
     // =================================================
-    // REQUEST GET: AMBIL PENGATURAN
+    // 7. REQUEST GET: AMBIL PENGATURAN
     // =================================================
 
     if ($method === "GET") {
@@ -372,7 +539,7 @@ try {
     }
 
     // =================================================
-    // REQUEST POST: SIMPAN PENGATURAN
+    // 8. REQUEST POST: BACA JSON
     // =================================================
 
     $rawInput = file_get_contents("php://input");
@@ -388,19 +555,26 @@ try {
         );
     }
 
-    // Mendukung format:
+    // Mendukung:
     // { "pengaturan": { ... } }
     // atau:
     // { ... }
 
-    if (
-        isset($input["pengaturan"])
-        && is_array($input["pengaturan"])
-    ) {
+    if (array_key_exists("pengaturan", $input)) {
+
+        if (!is_array($input["pengaturan"])) {
+            response(
+                false,
+                "Format pengaturan tidak valid.",
+                null,
+                400
+            );
+        }
+
         $input = $input["pengaturan"];
     }
 
-    if (empty($input)) {
+    if (count($input) === 0) {
         response(
             false,
             "Tidak ada pengaturan yang dikirim.",
@@ -409,16 +583,23 @@ try {
         );
     }
 
+    // =================================================
+    // 9. VALIDASI SELURUH PENGATURAN
+    // =================================================
+
     $daftar = daftarPengaturan();
 
     $pengaturanValid = [];
 
     foreach ($input as $kunci => $nilai) {
 
-        if (!isset($daftar[$kunci])) {
+        if (
+            !is_string($kunci) ||
+            !isset($daftar[$kunci])
+        ) {
             response(
                 false,
-                "Pengaturan tidak dikenal: " . $kunci,
+                "Pengaturan tidak dikenal.",
                 null,
                 400
             );
@@ -443,7 +624,7 @@ try {
     }
 
     // =================================================
-    // SIMPAN KE DATABASE
+    // 10. SIMPAN PENGATURAN DALAM TRANSAKSI
     // =================================================
 
     $pdo->beginTransaction();
@@ -470,10 +651,14 @@ try {
     $pdo->commit();
 
     // =================================================
-    // AMBIL ULANG DATA SETELAH DISIMPAN
+    // 11. AMBIL ULANG PENGATURAN TERBARU
     // =================================================
 
     $hasil = ambilPengaturan($pdo);
+
+    // =================================================
+    // 12. RESPONSE BERHASIL
+    // =================================================
 
     response(
         true,
@@ -486,26 +671,42 @@ try {
 
 } catch (PDOException $e) {
 
-    if (isset($pdo) && $pdo->inTransaction()) {
+    if (
+        $pdo instanceof PDO &&
+        $pdo->inTransaction()
+    ) {
         $pdo->rollBack();
     }
 
+    error_log(
+        "SI ABSEN PENGATURAN DATABASE ERROR: "
+        . $e->getMessage()
+    );
+
     response(
         false,
-        "Terjadi kesalahan database: " . $e->getMessage(),
+        "Terjadi kesalahan database saat memproses pengaturan.",
         null,
         500
     );
 
 } catch (Throwable $e) {
 
-    if (isset($pdo) && $pdo->inTransaction()) {
+    if (
+        $pdo instanceof PDO &&
+        $pdo->inTransaction()
+    ) {
         $pdo->rollBack();
     }
 
+    error_log(
+        "SI ABSEN PENGATURAN SERVER ERROR: "
+        . $e->getMessage()
+    );
+
     response(
         false,
-        "Terjadi kesalahan server: " . $e->getMessage(),
+        "Terjadi kesalahan pada server.",
         null,
         500
     );

@@ -16,12 +16,12 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Work
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
@@ -29,6 +29,7 @@ import androidx.navigation.NavController
 import com.example.si_absen.ui.data.ApiService
 import com.example.si_absen.ui.data.DetailPegawaiResponse
 import com.example.si_absen.ui.data.RiwayatAbsensiPegawaiApi
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -37,6 +38,7 @@ fun DetailPegawaiScreen(
     id: Int
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     var detailPegawai by remember {
         mutableStateOf<DetailPegawaiResponse?>(null)
@@ -52,6 +54,22 @@ fun DetailPegawaiScreen(
 
     var refreshKey by remember {
         mutableIntStateOf(0)
+    }
+
+    var tampilDialogNonaktifkan by remember {
+        mutableStateOf(false)
+    }
+
+    var sedangNonaktifkan by remember {
+        mutableStateOf(false)
+    }
+
+    var pesanHasil by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    var berhasilNonaktifkan by remember {
+        mutableStateOf(false)
     }
 
     LaunchedEffect(id, refreshKey) {
@@ -109,7 +127,7 @@ fun DetailPegawaiScreen(
                         onClick = {
                             refreshKey++
                         },
-                        enabled = !isLoading
+                        enabled = !isLoading && !sedangNonaktifkan
                     ) {
                         Icon(
                             imageVector = Icons.Default.Refresh,
@@ -196,8 +214,6 @@ fun DetailPegawaiScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-
-                    // KARTU PROFIL
 
                     item {
                         Card(
@@ -318,8 +334,6 @@ fun DetailPegawaiScreen(
                         }
                     }
 
-                    // JUDUL INFORMASI
-
                     item {
                         Text(
                             text = "Informasi Pegawai",
@@ -327,8 +341,6 @@ fun DetailPegawaiScreen(
                             fontWeight = FontWeight.Bold
                         )
                     }
-
-                    // INFORMASI PEGAWAI
 
                     item {
                         Card(
@@ -390,29 +402,68 @@ fun DetailPegawaiScreen(
                         }
                     }
 
-                    // JUDUL RIWAYAT ABSENSI
+                    // TOMBOL NONAKTIFKAN AKUN
+
+                    item {
+                        if (pegawai.status.equals("aktif", ignoreCase = true)) {
+                            OutlinedButton(
+                                onClick = {
+                                    tampilDialogNonaktifkan = true
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !sedangNonaktifkan,
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error
+                                ),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.error
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Block,
+                                    contentDescription = null
+                                )
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                Text("Nonaktifkan Akun")
+                            }
+                        } else {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Text(
+                                    text = "Akun pegawai ini sudah nonaktif.",
+                                    modifier = Modifier.padding(14.dp),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+
+                    item {
+                        Text(
+                            text = "Riwayat Absensi",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Text(
+                            text = "Catatan kehadiran pegawai",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
 
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.End
                         ) {
-                            Column(
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = "Riwayat Absensi",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-
-                                Text(
-                                    text = "Catatan kehadiran pegawai",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
                             Surface(
                                 shape = RoundedCornerShape(50.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant
@@ -429,8 +480,6 @@ fun DetailPegawaiScreen(
                             }
                         }
                     }
-
-                    // DAFTAR RIWAYAT
 
                     if (detail.riwayat.isEmpty()) {
                         item {
@@ -492,6 +541,129 @@ fun DetailPegawaiScreen(
                 }
             }
         }
+    }
+
+    // DIALOG KONFIRMASI
+
+    if (tampilDialogNonaktifkan && pegawai != null) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!sedangNonaktifkan) {
+                    tampilDialogNonaktifkan = false
+                }
+            },
+            title = {
+                Text("Nonaktifkan Akun?")
+            },
+            text = {
+                Text(
+                    "Akun ${pegawai.namaLengkap} akan dinonaktifkan dan seluruh sesi login akan dicabut. " +
+                            "Riwayat absensinya tetap tersimpan. Akun tidak dapat digunakan untuk login sampai diaktifkan kembali."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        scope.launch {
+                            sedangNonaktifkan = true
+                            pesanHasil = null
+
+                            try {
+                                val response = ApiService.nonaktifkanPengguna(
+                                    context = context,
+                                    userId = id.toString()
+                                )
+
+                                if (!response.success) {
+                                    throw Exception(
+                                        response.message.ifBlank {
+                                            "Gagal menonaktifkan akun."
+                                        }
+                                    )
+                                }
+
+                                tampilDialogNonaktifkan = false
+                                berhasilNonaktifkan = true
+                                pesanHasil = response.message.ifBlank {
+                                    "Akun berhasil dinonaktifkan."
+                                }
+                            } catch (e: Exception) {
+                                pesanHasil = e.message
+                                    ?: "Terjadi kesalahan saat menonaktifkan akun."
+                            } finally {
+                                sedangNonaktifkan = false
+                            }
+                        }
+                    },
+                    enabled = !sedangNonaktifkan,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    if (sedangNonaktifkan) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = MaterialTheme.colorScheme.onError,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+
+                    Text(
+                        if (sedangNonaktifkan) "Memproses..." else "Ya, Nonaktifkan"
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        tampilDialogNonaktifkan = false
+                    },
+                    enabled = !sedangNonaktifkan
+                ) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
+    // HASIL NONAKTIFKAN
+
+    if (pesanHasil != null) {
+        AlertDialog(
+            onDismissRequest = {
+                pesanHasil = null
+
+                if (berhasilNonaktifkan) {
+                    navController.popBackStack()
+                }
+            },
+            title = {
+                Text(
+                    if (berhasilNonaktifkan) {
+                        "Berhasil"
+                    } else {
+                        "Gagal"
+                    }
+                )
+            },
+            text = {
+                Text(pesanHasil.orEmpty())
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pesanHasil = null
+
+                        if (berhasilNonaktifkan) {
+                            navController.popBackStack()
+                        }
+                    }
+                ) {
+                    Text("OK")
+                }
+            }
+        )
     }
 }
 
